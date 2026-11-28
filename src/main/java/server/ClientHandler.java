@@ -17,6 +17,9 @@ import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.sql.SQLException;
 
+import java.time.LocalTime;
+import java.time.format.DateTimeParseException;
+
 public class ClientHandler implements Runnable {
     private final Socket clientSocket;
     private final AuthService authService;
@@ -68,6 +71,7 @@ public class ClientHandler implements Runnable {
                 case "GET_STATIONS" -> handleGetStations();
                 case "GET_TRAINS" -> handleGetTrains();
                 case "APPLY_DELAY" -> handleApplyDelay(parts);
+                case "CHECK_CONFLICT" -> handleCheckConflict(parts);
                 default -> "ERROR|Unsupported command: " + command;
             };
         } catch (SQLException e) {
@@ -105,7 +109,7 @@ public class ClientHandler implements Runnable {
         return "OK|REGISTER|User created successfully";
     }
 
-    private String handleGetStations() throws SQLException {
+    private String handleGetStations() {
         if (currentUser == null) {
             return "ERROR|Authentication required";
         }
@@ -165,6 +169,35 @@ public class ClientHandler implements Runnable {
             return "OK|APPLY_DELAY|Delay of " + delayMinutes + " min applied to " + trainCode;
         } catch (NumberFormatException e) {
             return "ERROR|Station ID and delay minutes must be integers";
+        }
+    }
+
+    private String handleCheckConflict(String[] parts) {
+        if (currentUser == null) {
+            return "ERROR|Authentication required";
+        }
+        if (parts.length < 3) {
+            return "ERROR|Usage: CHECK_CONFLICT|stationId|HH:mm";
+        }
+
+        try {
+            int stationId = Integer.parseInt(parts[1].trim());
+            LocalTime time = LocalTime.parse(parts[2].trim());
+
+            boolean conflict = railwayService.hasTrackConflict(stationId, time);
+            List<Train> occupyingTrains = railwayService.getTrainsAtStationAtTime(stationId, time);
+
+            StringJoiner trainCodes = new StringJoiner(",");
+            for (Train t : occupyingTrains) {
+                trainCodes.add(t.getTrainCode());
+            }
+
+            return "OK|CHECK_CONFLICT|" + (conflict ? "CONFLICT" : "CLEAR") + "|"
+                    + (occupyingTrains.isEmpty() ? "NONE" : trainCodes);
+        } catch (NumberFormatException e) {
+            return "ERROR|Station ID must be an integer";
+        } catch (DateTimeParseException e) {
+            return "ERROR|Invalid time format. Use HH:mm (e.g. 14:30)";
         }
     }
 }
