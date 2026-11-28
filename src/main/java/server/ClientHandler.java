@@ -1,6 +1,7 @@
 package server;
 
 import model.User;
+import model.UserRole;
 import service.AuthService;
 import service.RailwayService;
 
@@ -9,6 +10,7 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.PrintWriter;
 import java.net.Socket;
+import java.sql.SQLException;
 
 public class ClientHandler implements Runnable {
     private final Socket clientSocket;
@@ -51,7 +53,48 @@ public class ClientHandler implements Runnable {
     }
 
     private String handleRequest(String request) {
-        return "ERROR|Unsupported command: " + request;
+        String[] parts = request.split("\\|");
+        String command = parts[0].toUpperCase();
+
+        try {
+            return switch (command) {
+                case "LOGIN" -> handleLogin(parts);
+                case "REGISTER" -> handleRegister(parts);
+                default -> "ERROR|Unsupported command: " + command;
+            };
+        } catch (SQLException e) {
+            return "ERROR| Database error: " + e.getMessage();
+        }
+    }
+
+    private String handleLogin(String[] parts) throws SQLException {
+        if (parts.length < 3) {
+            return "ERROR|Usage: LOGIN|username|password";
+        }
+        User user = authService.login(parts[1], parts[2]);
+        if (user == null) {
+            return "ERROR|Invalid username or password";
+        }
+        this.currentUser = user;
+        return "OK|LOGIN|" + user.getId() + "|" + user.getUsername() + "|" + user.getRole().name();
+    }
+
+    private String handleRegister(String[] parts) throws SQLException {
+        if (parts.length < 4) {
+            return "ERROR|Usage: REGISTER|username|password|ROLE";
+        }
+        UserRole role;
+        try {
+            role = UserRole.valueOf(parts[3].trim().toUpperCase());
+        } catch (IllegalArgumentException e) {
+            return "ERROR|Invalid role. Use ADMIN or OPERATOR";
+        }
+
+        boolean created = authService.registerUser(parts[1], parts[2], role);
+        if (!created) {
+            return "ERROR|Registration failed or username already exists";
+        }
+        return "OK|REGISTER|User created successfully";
     }
 
 }
