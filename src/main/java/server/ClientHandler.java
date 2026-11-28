@@ -1,15 +1,20 @@
 package server;
 
 import model.User;
+import model.Train;
+import model.Station;
 import model.UserRole;
+import model.TrainStop;
 import service.AuthService;
 import service.RailwayService;
 
-import java.io.BufferedReader;
-import java.io.IOException;
-import java.io.InputStreamReader;
-import java.io.PrintWriter;
+import java.util.List;
+import java.util.StringJoiner;
 import java.net.Socket;
+import java.io.IOException;
+import java.io.PrintWriter;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
 import java.sql.SQLException;
 
 public class ClientHandler implements Runnable {
@@ -60,6 +65,8 @@ public class ClientHandler implements Runnable {
             return switch (command) {
                 case "LOGIN" -> handleLogin(parts);
                 case "REGISTER" -> handleRegister(parts);
+                case "GET_STATIONS" -> handleGetStations();
+                case "GET_TRAINS" -> handleGetTrains();
                 default -> "ERROR|Unsupported command: " + command;
             };
         } catch (SQLException e) {
@@ -97,4 +104,44 @@ public class ClientHandler implements Runnable {
         return "OK|REGISTER|User created successfully";
     }
 
+
+    private String handleGetStations() throws SQLException {
+        if (currentUser == null) {
+            return "ERROR|Authentication required";
+        }
+        List<Station> stations = railwayService.getStations();
+        if (stations.isEmpty()) {
+            return "OK|STATIONS|NONE";
+        }
+        StringJoiner joiner = new StringJoiner(";");
+        for (Station s : stations) {
+            joiner.add(s.getId() + "," + s.getName() + "," + s.getTotalTracks());
+        }
+        return "OK|STATIONS|" + joiner;
+    }
+
+    private String handleGetTrains() throws SQLException {
+        if (currentUser == null) {
+            return "ERROR|Authentication required";
+        }
+        List<Train> trains = railwayService.getTrains();
+        if (trains.isEmpty()) {
+            return "OK|TRAINS|NONE";
+        }
+
+        StringJoiner trainsJoiner = new StringJoiner(";");
+        for (Train t : trains) {
+            StringJoiner stopsJoiner = new StringJoiner(" -> ");
+            for (TrainStop stop : t.getStops()) {
+                stopsJoiner.add(stop.getStation().getName()
+                        + " [arr=" + stop.getActualArrival()
+                        + ", dep=" + stop.getActualDeparture()
+                        + ", +" + stop.getAccumulatedDelayMinutes() + "m]");
+            }
+            trainsJoiner.add(t.getTrainCode()
+                    + " (delay: " + t.getTotalDelayAtDestination() + " min): "
+                    + stopsJoiner);
+        }
+        return "OK|TRAINS|" + trainsJoiner;
+    }
 }
