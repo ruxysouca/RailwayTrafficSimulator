@@ -67,6 +67,7 @@ public class ClientHandler implements Runnable {
                 case "REGISTER" -> handleRegister(parts);
                 case "GET_STATIONS" -> handleGetStations();
                 case "GET_TRAINS" -> handleGetTrains();
+                case "APPLY_DELAY" -> handleApplyDelay(parts);
                 default -> "ERROR|Unsupported command: " + command;
             };
         } catch (SQLException e) {
@@ -103,7 +104,6 @@ public class ClientHandler implements Runnable {
         }
         return "OK|REGISTER|User created successfully";
     }
-
 
     private String handleGetStations() throws SQLException {
         if (currentUser == null) {
@@ -143,5 +143,28 @@ public class ClientHandler implements Runnable {
                     + stopsJoiner);
         }
         return "OK|TRAINS|" + trainsJoiner;
+    }
+
+    private String handleApplyDelay(String[] parts) throws SQLException {
+        if (currentUser == null) {
+            return "ERROR|Authentication required";
+        }
+        if (parts.length < 4) {
+            return "ERROR|Usage: APPLY_DELAY|trainCode|fromStationId|delayMinutes";
+        }
+
+        try {
+            String trainCode = parts[1].trim();
+            int fromStationId = Integer.parseInt(parts[2].trim());
+            int delayMinutes = Integer.parseInt(parts[3].trim());
+
+            boolean applied = railwayService.applyDelayToTrain(trainCode, fromStationId, delayMinutes);
+            if (!applied) {
+                return "ERROR|Could not apply delay. Check train code or delay value";
+            }
+            return "OK|APPLY_DELAY|Delay of " + delayMinutes + " min applied to " + trainCode;
+        } catch (NumberFormatException e) {
+            return "ERROR|Station ID and delay minutes must be integers";
+        }
     }
 }
