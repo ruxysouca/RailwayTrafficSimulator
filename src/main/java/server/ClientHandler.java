@@ -5,6 +5,8 @@ import model.Train;
 import model.Station;
 import model.UserRole;
 import model.TrainStop;
+import model.ConflictRecord;
+
 import service.AuthService;
 import service.RailwayService;
 
@@ -72,6 +74,7 @@ public class ClientHandler implements Runnable {
                 case "GET_TRAINS" -> handleGetTrains();
                 case "APPLY_DELAY" -> handleApplyDelay(parts);
                 case "CHECK_CONFLICT" -> handleCheckConflict(parts);
+                case "RESOLVE_CONFLICT" -> handleResolveConflict(parts);
                 default -> "ERROR|Unsupported command: " + command;
             };
         } catch (SQLException e) {
@@ -124,7 +127,7 @@ public class ClientHandler implements Runnable {
         return "OK|STATIONS|" + joiner;
     }
 
-    private String handleGetTrains() throws SQLException {
+    private String handleGetTrains() {
         if (currentUser == null) {
             return "ERROR|Authentication required";
         }
@@ -196,6 +199,37 @@ public class ClientHandler implements Runnable {
                     + (occupyingTrains.isEmpty() ? "NONE" : trainCodes);
         } catch (NumberFormatException e) {
             return "ERROR|Station ID must be an integer";
+        } catch (DateTimeParseException e) {
+            return "ERROR|Invalid time format. Use HH:mm (e.g. 14:30)";
+        }
+    }
+
+    private String handleResolveConflict(String[] parts) throws SQLException {
+        if (currentUser == null) {
+            return "ERROR|Authentication required";
+        }
+        if (parts.length < 5) {
+            return "ERROR|Usage: RESOLVE_CONFLICT|stationId|trainCode|HH:mm|extraDelayMinutes";
+        }
+
+        try {
+            int stationId = Integer.parseInt(parts[1].trim());
+            String trainCode = parts[2].trim();
+            LocalTime conflictTime = LocalTime.parse(parts[3].trim());
+            int extraDelayMinutes = Integer.parseInt(parts[4].trim());
+
+            ConflictRecord record = railwayService.resolveConflict(
+                    stationId, trainCode, currentUser.getId(), conflictTime, extraDelayMinutes
+            );
+
+            if (record == null) {
+                return "ERROR|Could not resolve conflict. Check train code or delay value";
+            }
+
+            return "OK|RESOLVE_CONFLICT|CONFLICT #" + record.getId()
+                    + " resolved by delaying " + trainCode + " by " + extraDelayMinutes + " min";
+        } catch (NumberFormatException e) {
+            return "ERROR|Station ID and extra delay minutes must be integers";
         } catch (DateTimeParseException e) {
             return "ERROR|Invalid time format. Use HH:mm (e.g. 14:30)";
         }
