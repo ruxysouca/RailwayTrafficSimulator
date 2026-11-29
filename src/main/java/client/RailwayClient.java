@@ -27,5 +27,52 @@ public class RailwayClient {
         this.port = port;
     }
 
+    private boolean handleAuthMenu(Scanner scanner, BufferedReader in, PrintWriter out) throws IOException {
+        while (true) {
+            System.out.println("\n=== AUTHENTICATION ===\n ");
+            System.out.println("1. Login");
+            System.out.println("2. Register");
+            System.out.println("0. Exit");
+            System.out.println("Option: ");
+            String choice = scanner.nextLine().trim();
 
+            switch (choice) {
+                case "1" -> {
+                    System.out.print("Username: ");
+                    String user = scanner.nextLine().trim();
+                    System.out.print("Password: ");
+                    String pass = scanner.nextLine().trim();
+
+                    out.println("LOGIN|" + user + "|" + pass);
+                    String response = in.readLine();
+                    if (response == null) {
+                        System.err.println("Server closed connection");
+                        return false;
+                    }
+                    String[] parts = response.split("\\|");
+                    if ("OK".equals(parts[0]) && parts.length >= 5) {
+                        this.loggedInUsername = parts[3];
+                        this.loggedInRole = parts[4];
+                        return true;
+                    }
+                    System.out.println("Login failed: " + response);
+                }
+                case "2" -> {
+                    System.out.print("New username: ");
+                    String user = scanner.nextLine().trim();
+                    System.out.print("New password: ");
+                    String pass = scanner.nextLine().trim();
+                    System.out.print("Role (ADMIN / OPERATOR): ");
+                    String role = scanner.nextLine().trim().toUpperCase();
+
+                    out.println("REGISTER|" + user + "|" + pass + "|" + role);
+                    System.out.println("Server: " + in.readLine());
+                }
+                case "0" -> {
+                    return false;
+                }
+                default -> System.out.println("Invalid option");
+            }
+        }
+    }
 }
