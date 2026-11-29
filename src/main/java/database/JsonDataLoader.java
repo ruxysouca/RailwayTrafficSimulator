@@ -1,12 +1,26 @@
 package database;
 
+import model.Station;
 import model.UserRole;
+
+import java.util.Map;
+import java.util.List;
+import java.util.HashMap;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 
 import java.sql.SQLException;
 
+import java.time.LocalTime;
+
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.google.gson.JsonElement;
+
+import java.nio.charset.StandardCharsets;
 
 public class JsonDataLoader {
     private final StationDAO stationDAO;
@@ -55,5 +69,82 @@ public class JsonDataLoader {
             }
             stationDAO.insertStation(name, totalTracks);
         }
+    }
+
+    public void loadFromResource(String resourceName) throws IOException, SQLException {
+        try (InputStream is = JsonDataLoader.class.getClassLoader().getResourceAsStream(resourceName)) {
+            if (is == null) {
+                throw new IOException("JSON resource not found: " + resourceName);
+            }
+            JsonObject root = JsonParser.parseReader(new InputStreamReader(is, StandardCharsets.UTF_8)).getAsJsonObject();
+            importUsersAndStations(root);
+            importTrains(root);
+        }
+    }
+
+    private void importTrains(JsonObject root) throws SQLException {
+        if (!root.has("trains") || !root.get("trains").isJsonArray()) {
+            throw new IllegalArgumentException("JSON must contain a 'trains' array.");
+        }
+
+        List<Station> allStations = stationDAO.getAllStations();
+        Map<String, Integer> stationIdsByName = new HashMap<>();
+        for (Station s : allStations) {
+            stationIdsByName.put(s.getName().toLowerCase(), s.getId());
+        }
+
+        JsonArray trains = root.getAsJsonArray("trains");
+        for (JsonElement trainElem : trains) {
+            JsonObject t = trainElem.getAsJsonObject();
+            String trainCode = t.has("trainCode") ? t.get("trainCode").getAsString().trim() : "";
+            if (trainCode.isEmpty() || !t.has("stops") || !t.get("stops").isJsonArray()) {
+                throw new IllegalArgumentException("Invalid train entry in JSON: missing trainCode or stops.");
+            }
+
+            JsonArray stops = t.getAsJsonArray("stops");
+            if (stops.size() < 2) {
+                throw new IllegalArgumentException("Train " + trainCode + " must have at least 2 stops.");
+            }
+
+            int trainId = trainDAO.insertTrain(trainCode);
+            LocalTime previousTime = null;
+
+            for (int i = 0; i < stops.size(); i++) {
+                JsonObject stopObj = stops.get(i).getAsJsonObject();
+                String stationName = stopObj.has("stationName") ? stopObj.get("stationName").getAsString().trim() : "";
+                Integer stationId = stationIdsByName.get(stationName.toLowerCase());
+                if (stationId == null) {
+                    throw new IllegalArgumentException("Unknown station '" + stationName + "' in train " + trainCode);
+                }
+
+                LocalTime arrival = parseNullableTime(stopObj, "plannedArrival");
+                LocalTime departure = parseNullableTime(stopObj, "plannedDeparture");
+
+                if (i == 0 && (arrival != null || departure == null)) {
+                    throw new IllegalArgumentException("Origin stop for " + trainCode + " must have only plannedDeparture.");
+                }
+                if (i == stops.size() - 1 && (arrival == null || departure != null)) {
+                    throw new IllegalArgumentException("Destination stop for " + trainCode + " must have only plannedArrival.");
+                }
+                if (i > 0 && i < stops.size() - 1 && (arrival == null || departure == null || departure.isBefore(arrival))) {
+                    throw new IllegalArgumentException("Intermediate stop times invalid for " + trainCode);
+                }
+
+                LocalTime currentCompare = (arrival != null) ? arrival : departure;
+                if (previousTime != null && currentCompare.isBefore(previousTime)) {
+                    throw new IllegalArgumentException("Chronological order violated for train " + trainCode);
+                }
+                previousTime = (departure != null) ? departure : arrival;
+
+                trainDAO.insertTrainStop(trainId, stationId, i + 1, arrival, departure);
+            }
+        }
+    }
+
+    private LocalTime parseNullableTime(JsonObject obj, String field) {
+        if (!obj.has(field) || obj.get(field).isJsonNull()) {
+            return null;
+        }
+        return LocalTime.parse(obj.get(field).getAsString().trim());
     }
 }
