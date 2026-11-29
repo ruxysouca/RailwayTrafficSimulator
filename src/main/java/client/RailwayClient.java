@@ -139,4 +139,29 @@ public class RailwayClient {
             }
         }
     }
+
+    public void start() {
+        try (
+                Socket socket = new Socket(host, port);
+                BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
+                PrintWriter out = new PrintWriter(socket.getOutputStream(), true);
+                Scanner scanner = new Scanner(System.in)
+        ) {
+            String welcome = in.readLine();
+            System.out.println("Server: " + welcome);
+
+            if (!handleAuthMenu(scanner, in, out)) {
+                out.println("EXIT");
+                return;
+            }
+
+            handleMainMenu(scanner, in, out);
+        } catch (IOException e) {
+            System.err.println("Connection error: " + e.getMessage());
+        }
+    }
+
+    public static void main(String[] args) {
+        new RailwayClient().start();
+    }
 }
