@@ -1,0 +1,74 @@
+{
+  "users": [
+    {
+      "username": "admin",
+      "password": "admin123",
+      "role": "ADMIN"
+    },
+    {
+      "username": "operator1",
+      "password": "op123",
+      "role": "OPERATOR"
+    }
+  ],
+  "stations": [
+    {
+      "name": "Bucuresti Nord",
+      "totalTracks": 4
+    },
+    {
+      "name": "Ploiesti Vest",
+      "totalTracks": 2
+    },
+    {
+      "name": "Brasov",
+      "totalTracks": 3
+    },
+    {
+      "name": "Sighisoara",
+      "totalTracks": 2
+    }
+  ],
+  "trains": [
+    {
+      "trainCode": "IR1632",
+      "stops": [
+        {
+          "stationName": "Bucuresti Nord",
+          "plannedArrival": null,
+          "plannedDeparture": "08:00"
+        },
+        {
+          "stationName": "Ploiesti Vest",
+          "plannedArrival": "08:45",
+          "plannedDeparture": "08:50"
+        },
+        {
+          "stationName": "Brasov",
+          "plannedArrival": "10:30",
+          "plannedDeparture": "10:40"
+        },
+        {
+          "stationName": "Sighisoara",
+          "plannedArrival": "12:15",
+          "plannedDeparture": null
+        }
+      ]
+    },
+    {
+      "trainCode": "R3001",
+      "stops": [
+        {
+          "stationName": "Ploiesti Vest",
+          "plannedArrival": null,
+          "plannedDeparture": "08:40"
+        },
+        {
+          "stationName": "Brasov",
+          "plannedArrival": "10:25",
+          "plannedDeparture": null
+        }
+      ]
+    }
+  ]
+}
