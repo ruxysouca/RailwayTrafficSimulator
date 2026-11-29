@@ -75,4 +75,68 @@ public class RailwayClient {
             }
         }
     }
+
+    private void handleMainMenu(Scanner scanner, BufferedReader in, PrintWriter out) throws IOException {
+        while (true) {
+            System.out.println("\n=== RAILWAY TRAFFIC SIMULATOR (" + loggedInUsername + " - " + loggedInRole + ") ===");
+            System.out.println("1. View stations");
+            System.out.println("2. View trains and schedules");
+            System.out.println("3. Apply delay to a train");
+            System.out.println("4. Check track conflict at station");
+            System.out.println("5. Resolve track conflict");
+            System.out.println("0. Exit");
+            System.out.print("Option: ");
+            String choice = scanner.nextLine().trim();
+
+            switch (choice) {
+                case "1" -> {
+                    out.println("GET_STATIONS");
+                    System.out.println("Server: " + in.readLine());
+                }
+                case "2" -> {
+                    out.println("GET_TRAINS");
+                    System.out.println("Server: " + in.readLine());
+                }
+                case "3" -> {
+                    System.out.println("Train code (e.g. IR1632): ");
+                    String trainCode = scanner.nextLine().trim();
+                    System.out.print("From station ID: ");
+                    String stationID = scanner.nextLine().trim();
+                    System.out.print("Delay minutes: ");
+                    String minutes = scanner.nextLine().trim();
+
+                    out.println("APPLY_DELAY|" + trainCode + "|" + stationID + "|" + minutes);
+                    System.out.println("Server: " + in.readLine());
+                }
+                case "4" -> {
+                    System.out.print("Station ID: ");
+                    String stationID = scanner.nextLine().trim();
+                    System.out.print("Time (HH:mm, e.g. 14:30): ");
+                    String time = scanner.nextLine().trim();
+
+                    out.println("CHECK_CONFLICT|" + stationID + "|" + time);
+                    System.out.println("Server: " + in.readLine());
+                }
+                case "5" -> {
+                    System.out.print("Station ID: ");
+                    String stationId = scanner.nextLine().trim();
+                    System.out.print("Train code to delay: ");
+                    String trainCode = scanner.nextLine().trim();
+                    System.out.print("Conflict time (HH:mm): ");
+                    String time = scanner.nextLine().trim();
+                    System.out.print("Extra delay minutes: ");
+                    String extraMinutes = scanner.nextLine().trim();
+
+                    out.println("RESOLVE_CONFLICT|" + stationId + "|" + trainCode + "|" + time + "|" + extraMinutes);
+                    System.out.println("Server: " + in.readLine());
+                }
+                case "0" -> {
+                    out.println("EXIT");
+                    System.out.println("Server: " + in.readLine());
+                    return;
+                }
+                default -> System.out.println("Invalid option");
+            }
+        }
+    }
 }
