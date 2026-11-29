@@ -1,5 +1,7 @@
 package server;
 
+import database.JsonDataLoader;
+
 import service.AuthService;
 import service.RailwayService;
 
@@ -32,10 +34,15 @@ public class RailwayServer {
     public void start() {
         try {
             railwayService.loadNetworkData();
+            if(railwayService.getStations().isEmpty()) {
+                System.out.println("Database is empty. Importing initial network from network_init.json...");
+                new JsonDataLoader().loadFromResource("network_init.json");
+                railwayService.loadNetworkData();
+            }
             System.out.println("Network data loaded: " + railwayService.getStations().size()
                     + " stations, " + railwayService.getTrains().size() + " trains");
-        } catch (SQLException e) {
-            System.err.println("Failed to load railway network from database: " + e.getMessage());
+        } catch (SQLException | IOException e) {
+            System.err.println("Failed to initialize railway network: " + e.getMessage());
             return;
         }
 
