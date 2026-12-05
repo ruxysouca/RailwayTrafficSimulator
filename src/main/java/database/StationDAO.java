@@ -39,7 +39,20 @@ public class StationDAO {
                 stations.add(new Station(id, name, totalTracks));
             }
         }
-
         return stations;
+    }
+
+    public boolean updateStationTracks(int stationId, int newTotalTracks) throws SQLException {
+        if (newTotalTracks <= 0) {
+            return false;
+        }
+        String sql = "UPDATE stations SET total_tracks = ? WHERE id = ?";
+
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            pstmt.setInt(1, newTotalTracks);
+            pstmt.setInt(2, stationId);
+            return pstmt.executeUpdate() > 0;
+        }
     }
 }
