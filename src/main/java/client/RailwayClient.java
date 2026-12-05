@@ -92,6 +92,7 @@ public class RailwayClient {
                 System.out.println("10. [ADMIN] Delete train");
             }
             System.out.println("11. Generate report (Markdown)");
+            System.out.println("12. View recorded conflicts");
             System.out.println("0. Exit");
             System.out.print("Option: ");
             String choice = scanner.nextLine().trim();
@@ -206,6 +207,10 @@ public class RailwayClient {
                     String period = scanner.nextLine().trim().toUpperCase();
 
                     out.println("GENERATE_REPORT|" + period);
+                    System.out.println("Server: " + in.readLine());
+                }
+                case "12" -> {
+                    out.println("GET_CONFLICTS");
                     System.out.println("Server: " + in.readLine());
                 }
                 case "0" -> {
