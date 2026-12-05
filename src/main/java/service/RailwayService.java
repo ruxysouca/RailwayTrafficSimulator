@@ -1,16 +1,19 @@
 package service;
 
-import database.ConflictDAO;
-import database.StationDAO;
-import database.TrainDAO;
-import model.Station;
 import model.Train;
+import model.Station;
 import model.ConflictRecord;
 
+import database.TrainDAO;
+import database.StationDAO;
+import database.ConflictDAO;
+
 import java.sql.SQLException;
+
 import java.time.LocalTime;
-import java.util.ArrayList;
+
 import java.util.List;
+import java.util.ArrayList;
 
 public class RailwayService {
     private final StationDAO stationDAO;
@@ -36,20 +39,20 @@ public class RailwayService {
         this.trains = new ArrayList<>();
     }
 
-    public void loadNetworkData() throws SQLException {
+    public synchronized void loadNetworkData() throws SQLException {
         this.stations = stationDAO.getAllStations();
         this.trains = trainDAO.getAllTrains(this.stations);
     }
 
-    public List<Station> getStations() {
+    public synchronized List<Station> getStations() {
         return stations;
     }
 
-    public List<Train> getTrains() {
+    public synchronized List<Train> getTrains() {
         return trains;
     }
 
-    public boolean applyDelayToTrain(String trainCode, int fromStationId, int delayMinutes) throws SQLException {
+    public synchronized boolean applyDelayToTrain(String trainCode, int fromStationId, int delayMinutes) throws SQLException {
         if (trainCode == null || delayMinutes <= 0) {
             return false;
         }
@@ -65,7 +68,7 @@ public class RailwayService {
         return false;
     }
 
-    public List<Train> getTrainsAtStationAtTime(int stationId, LocalTime time) {
+    public synchronized List<Train> getTrainsAtStationAtTime(int stationId, LocalTime time) {
         List<Train> occupyingTrains = new ArrayList<>();
         if (time == null) {
             return occupyingTrains;
@@ -92,7 +95,7 @@ public class RailwayService {
         return occupyingTrains;
     }
 
-    public boolean hasTrackConflict(int stationId, LocalTime time) {
+    public synchronized boolean hasTrackConflict(int stationId, LocalTime time) {
         if (time == null) {
             return false;
         }
@@ -113,8 +116,8 @@ public class RailwayService {
         return occupyingTrains.size() > targetStation.getTotalTracks();
     }
 
-    public ConflictRecord resolveConflict(int stationId, String trainCode, int userId,
-                                          LocalTime conflictTime, int extraDelayMinutes) throws SQLException {
+    public synchronized ConflictRecord resolveConflict(int stationId, String trainCode, int userId,
+                                                       LocalTime conflictTime, int extraDelayMinutes) throws SQLException {
         if (trainCode == null || conflictTime == null || extraDelayMinutes <= 0) {
             return null;
         }
