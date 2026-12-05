@@ -3,6 +3,7 @@ package service;
 import model.User;
 import model.Train;
 import model.Station;
+import model.TrainStop;
 import model.ConflictRecord;
 
 import database.TrainDAO;
@@ -176,6 +177,33 @@ public class RailwayService {
             loadNetworkData();
         }
         return deleted;
+    }
+
+    public synchronized boolean addTrainWithStops(User user, String trainCode, List<TrainStop> stops) throws SQLException {
+        if (user == null || !user.canModifySchedules() || trainCode == null || trainCode.isBlank()) {
+            return false;
+        }
+        if (stops == null || stops.size() < 2) {
+            return false;
+        }
+
+        int trainId = trainDAO.insertTrain(trainCode.trim());
+        int stopOrder = 1;
+        for (TrainStop stop : stops) {
+            if (stop == null || stop.getStation() == null) {
+                return false;
+            }
+            trainDAO.insertTrainStop(
+                    trainId,
+                    stop.getStation().getId(),
+                    stopOrder++,
+                    stop.getPlannedArrival(),
+                    stop.getPlannedDeparture()
+            );
+        }
+
+        loadNetworkData();
+        return true;
     }
 }
 
