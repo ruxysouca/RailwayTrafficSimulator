@@ -1,5 +1,6 @@
 package service;
 
+import model.User;
 import model.Train;
 import model.Station;
 import model.ConflictRecord;
@@ -45,11 +46,11 @@ public class RailwayService {
     }
 
     public synchronized List<Station> getStations() {
-        return stations;
+        return new ArrayList<>(stations);
     }
 
     public synchronized List<Train> getTrains() {
-        return trains;
+        return new ArrayList<>(trains);
     }
 
     public synchronized boolean applyDelayToTrain(String trainCode, int fromStationId, int delayMinutes) throws SQLException {
@@ -144,6 +145,37 @@ public class RailwayService {
         return new ConflictRecord(
                 conflictId, stationId, targetTrain.getId(), userId, conflictTime, extraDelayMinutes
         );
+    }
+
+    public synchronized boolean addStation(User user, String name, int totalTracks) throws SQLException {
+        if (user == null || !user.canModifySchedules() || name == null || name.isBlank() || totalTracks <= 0) {
+            return false;
+        }
+        stationDAO.insertStation(name.trim(), totalTracks);
+        loadNetworkData();
+        return true;
+    }
+
+    public synchronized boolean updateStationTracks(User user, int stationId, int newTotalTracks) throws SQLException {
+        if (user == null || !user.canModifySchedules() || newTotalTracks <= 0) {
+            return false;
+        }
+        boolean updated = stationDAO.updateStationTracks(stationId, newTotalTracks);
+        if (updated) {
+            loadNetworkData();
+        }
+        return updated;
+    }
+
+    public synchronized boolean deleteStation(User user, int stationId) throws SQLException {
+        if (user == null || !user.canModifySchedules()) {
+            return false;
+        }
+        boolean deleted = stationDAO.deleteStation(stationId);
+        if (deleted) {
+            loadNetworkData();
+        }
+        return deleted;
     }
 }
 
