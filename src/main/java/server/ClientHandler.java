@@ -84,6 +84,7 @@ public class ClientHandler implements Runnable {
                 case "GET_TRAINS" -> handleGetTrains();
                 case "APPLY_DELAY" -> handleApplyDelay(parts);
                 case "CHECK_CONFLICT" -> handleCheckConflict(parts);
+                case "GET_CONFLICTS" -> handleGetConflicts();
                 case "RESOLVE_CONFLICT" -> handleResolveConflict(parts);
                 case "ADD_STATION" -> handleAddStation(parts);
                 case "UPDATE_STATION" -> handleUpdateStation(parts);
@@ -218,6 +219,21 @@ public class ClientHandler implements Runnable {
         } catch (DateTimeParseException e) {
             return "ERROR|Invalid time format. Use HH:mm (e.g. 14:30)";
         }
+    }
+
+    private String handleGetConflicts() throws SQLException {
+        if (currentUser == null) {
+            return "ERROR|Authentication required";
+        }
+        List<ConflictRecord> conflicts = railwayService.getConflicts();
+        if (conflicts.isEmpty()) {
+            return "OK|CONFLICTS|NONE";
+        }
+        StringJoiner joiner = new StringJoiner("; ");
+        for (ConflictRecord record : conflicts) {
+            joiner.add(record.toLogMessage() + (record.isCritical(30) ? " [CRITICAL]" : ""));
+        }
+        return "OK|CONFLICTS|" + joiner;
     }
 
     private String handleResolveConflict(String[] parts) throws SQLException {
