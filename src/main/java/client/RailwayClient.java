@@ -88,6 +88,7 @@ public class RailwayClient {
                 System.out.println("6. [ADMIN] Add station");
                 System.out.println("7. [ADMIN] Update station tracks");
                 System.out.println("8. [ADMIN] Delete station");
+                System.out.println("9. [ADMIN] Add train");
             }
             System.out.println("0. Exit");
             System.out.print("Option: ");
@@ -158,6 +159,37 @@ public class RailwayClient {
                     String stationId = scanner.nextLine().trim();
 
                     out.println("DELETE_STATION|" + stationId);
+                    System.out.println("Server: " + in.readLine());
+                }
+                case "9" -> {
+                    System.out.print("Train code (e.g. IR1741): ");
+                    String trainCode = scanner.nextLine().trim();
+                    System.out.print("Number of stops (at least 2): ");
+                    int stopCount;
+                    try {
+                        stopCount = Integer.parseInt(scanner.nextLine().trim());
+                    } catch (NumberFormatException e) {
+                        System.out.println("Invalid stop count");
+                        continue;
+                    }
+
+                    StringBuilder stopsBuilder = new StringBuilder();
+                    for (int stopIndex = 1; stopIndex <= stopCount; stopIndex++) {
+                        System.out.println("--- Stop " + stopIndex + " ---");
+                        System.out.print("Station ID: ");
+                        String stationId = scanner.nextLine().trim();
+                        System.out.print("Planned arrival (HH:mm or NONE): ");
+                        String arrival = scanner.nextLine().trim();
+                        System.out.print("Planned departure (HH:mm or NONE): ");
+                        String departure = scanner.nextLine().trim();
+
+                        if (stopIndex > 1) {
+                            stopsBuilder.append(";");
+                        }
+                        stopsBuilder.append(stationId).append(",").append(arrival).append(",").append(departure);
+                    }
+
+                    out.println("ADD_TRAIN|" + trainCode + "|" + stopsBuilder);
                     System.out.println("Server: " + in.readLine());
                 }
                 case "0" -> {
