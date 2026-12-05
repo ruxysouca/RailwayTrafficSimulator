@@ -65,7 +65,26 @@ public class RailwayService {
 
         for (Train train : this.trains) {
             if (train.getTrainCode().equalsIgnoreCase(trainCode.trim())) {
+                boolean stationOnRoute = false;
+                for (TrainStop stop : train.getStops()) {
+                    if (stop.getStation().getId() == fromStationId) {
+                        stationOnRoute = true;
+                        break;
+                    }
+                }
+                if (!stationOnRoute) {
+                    return false;
+                }
+
                 train.propagateDelay(fromStationId, delayMinutes);
+
+                for (TrainStop stop : train.getStops()) {
+                    if (stop.exceedsDayBoundary()) {
+                        train.propagateDelay(fromStationId, -delayMinutes);
+                        return false;
+                    }
+                }
+
                 trainDAO.updateTrainStopDelays(train);
                 return true;
             }
