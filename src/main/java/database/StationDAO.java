@@ -55,4 +55,14 @@ public class StationDAO {
             return pstmt.executeUpdate() > 0;
         }
     }
+
+    public boolean deleteStation(int stationId) throws SQLException {
+        String sql = "DELETE FROM stations WHERE id = ?";
+
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            pstmt.setInt(1, stationId);
+            return pstmt.executeUpdate() > 0;
+        }
+    }
 }
