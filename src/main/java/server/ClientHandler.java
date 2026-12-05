@@ -75,6 +75,7 @@ public class ClientHandler implements Runnable {
                 case "APPLY_DELAY" -> handleApplyDelay(parts);
                 case "CHECK_CONFLICT" -> handleCheckConflict(parts);
                 case "RESOLVE_CONFLICT" -> handleResolveConflict(parts);
+                case "ADD_STATION" -> handleAddStation(parts);
                 default -> "ERROR|Unsupported command: " + command;
             };
         } catch (SQLException e) {
@@ -232,6 +233,31 @@ public class ClientHandler implements Runnable {
             return "ERROR|Station ID and extra delay minutes must be integers";
         } catch (DateTimeParseException e) {
             return "ERROR|Invalid time format. Use HH:mm (e.g. 14:30)";
+        }
+    }
+
+    private String handleAddStation(String[] parts) throws SQLException {
+        if (currentUser == null) {
+            return "ERROR|Authentication required";
+        }
+        if (!currentUser.canModifySchedules()) {
+            return "ERROR|Access denied: ADMIN role required";
+        }
+        if (parts.length < 3) {
+            return "ERROR|Usage: ADD_STATION|name|totalTracks";
+        }
+
+        try {
+            String stationName = parts[1].trim();
+            int totalTracks = Integer.parseInt(parts[2].trim());
+
+            boolean added = railwayService.addStation(currentUser, stationName, totalTracks);
+            if (!added) {
+                return "ERROR|Could not add station. Check name and positive track count";
+            }
+            return "OK|ADD_STATION|Station '" + stationName + "' saved with " + totalTracks + " tracks";
+        } catch (NumberFormatException e) {
+            return "ERROR|Total tracks must be an integer";
         }
     }
 }
