@@ -205,5 +205,16 @@ public class RailwayService {
         loadNetworkData();
         return true;
     }
+
+    public synchronized boolean deleteTrain(User user, String trainCode) throws SQLException {
+        if (user == null || !user.canModifySchedules() || trainCode == null || trainCode.isBlank()) {
+            return false;
+        }
+        boolean deleted = trainDAO.deleteTrain(trainCode.trim());
+        if (deleted) {
+            loadNetworkData();
+        }
+        return deleted;
+    }
 }
 
