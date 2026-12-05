@@ -11,12 +11,16 @@ import service.AuthService;
 import service.RailwayService;
 
 import java.util.List;
+import java.util.ArrayList;
 import java.util.StringJoiner;
+
 import java.net.Socket;
+
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+
 import java.sql.SQLException;
 
 import java.time.LocalTime;
@@ -78,6 +82,7 @@ public class ClientHandler implements Runnable {
                 case "ADD_STATION" -> handleAddStation(parts);
                 case "UPDATE_STATION" -> handleUpdateStation(parts);
                 case "DELETE_STATION" -> handleDeleteStation(parts);
+                case "ADD_TRAIN" -> handleAddTrain(parts);
                 default -> "ERROR|Unsupported command: " + command;
             };
         } catch (SQLException e) {
@@ -310,5 +315,71 @@ public class ClientHandler implements Runnable {
         } catch (NumberFormatException e) {
             return "ERROR|Station ID must be an integer";
         }
+    }
+
+    private String handleAddTrain(String[] parts) throws SQLException {
+        if (currentUser == null) {
+            return "ERROR|Authentication required";
+        }
+        if (!currentUser.canModifySchedules()) {
+            return "ERROR|Access denied: ADMIN role required";
+        }
+        if (parts.length < 3) {
+            return "ERROR|Usage: ADD_TRAIN|trainCode|stationId,arrHH:mm,depHH:mm;stationId,arrHH:mm,depHH:mm";
+        }
+
+        String trainCode = parts[1].trim();
+        String[] stopEntries = parts[2].trim().split(";");
+        if (stopEntries.length < 2) {
+            return "ERROR|A train route must have at least 2 stops";
+        }
+
+        List<Station> availableStations = railwayService.getStations();
+        List<TrainStop> stops = new ArrayList<>();
+
+        try {
+            for (String stopEntry : stopEntries) {
+                String[] stopFields = stopEntry.trim().split(",");
+                if (stopFields.length != 3) {
+                    return "ERROR|Invalid stop format. Use stationId,arrHH:mm,depHH:mm (use NONE if empty)";
+                }
+
+                int stationId = Integer.parseInt(stopFields[0].trim());
+                Station station = findStationById(availableStations, stationId);
+                if (station == null) {
+                    return "ERROR|Station ID " + stationId + " not found";
+                }
+
+                LocalTime plannedArrival = parseOptionalTime(stopFields[1].trim());
+                LocalTime plannedDeparture = parseOptionalTime(stopFields[2].trim());
+                stops.add(new TrainStop(station, plannedArrival, plannedDeparture));
+            }
+        } catch (NumberFormatException e) {
+            return "ERROR|Station ID must be an integer";
+        } catch (DateTimeParseException e) {
+            return "ERROR|Invalid time format in stops. Use HH:mm or NONE";
+        }
+
+        boolean added = railwayService.addTrainWithStops(currentUser, trainCode, stops);
+        if (!added) {
+            return "ERROR|Could not add train. Check train code and stops";
+        }
+        return "OK|ADD_TRAIN|Train '" + trainCode + "' saved with " + stops.size() + " stops";
+    }
+
+    private Station findStationById(List<Station> stations, int stationId) {
+        for (Station station : stations) {
+            if (station.getId() == stationId) {
+                return station;
+            }
+        }
+        return null;
+    }
+
+    private LocalTime parseOptionalTime(String rawTime) {
+        if (rawTime.isEmpty() || rawTime.equalsIgnoreCase("NONE") || rawTime.equals("-")) {
+            return null;
+        }
+        return LocalTime.parse(rawTime);
     }
 }
