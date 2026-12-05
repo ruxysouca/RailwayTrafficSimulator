@@ -86,6 +86,7 @@ public class RailwayClient {
             System.out.println("5. Resolve track conflict");
             if ("ADMIN".equalsIgnoreCase(loggedInRole)) {
                 System.out.println("6. [ADMIN] Add station");
+                System.out.println("7. [ADMIN] Update station tracks");
             }
             System.out.println("0. Exit");
             System.out.print("Option: ");
@@ -140,6 +141,15 @@ public class RailwayClient {
                     String totalTracks = scanner.nextLine().trim();
 
                     out.println("ADD_STATION|" + stationName + "|" + totalTracks);
+                    System.out.println("Server: " + in.readLine());
+                }
+                case "7" -> {
+                    System.out.print("Station ID: ");
+                    String stationId = scanner.nextLine().trim();
+                    System.out.print("New total tracks: ");
+                    String newTotalTracks = scanner.nextLine().trim();
+
+                    out.println("UPDATE_STATION|" + stationId + "|" + newTotalTracks);
                     System.out.println("Server: " + in.readLine());
                 }
                 case "0" -> {
