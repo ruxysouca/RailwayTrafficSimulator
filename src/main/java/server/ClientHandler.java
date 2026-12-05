@@ -83,6 +83,7 @@ public class ClientHandler implements Runnable {
                 case "UPDATE_STATION" -> handleUpdateStation(parts);
                 case "DELETE_STATION" -> handleDeleteStation(parts);
                 case "ADD_TRAIN" -> handleAddTrain(parts);
+                case "DELETE_TRAIN" -> handleDeleteTrain(parts);
                 default -> "ERROR|Unsupported command: " + command;
             };
         } catch (SQLException e) {
@@ -381,5 +382,24 @@ public class ClientHandler implements Runnable {
             return null;
         }
         return LocalTime.parse(rawTime);
+    }
+
+    private String handleDeleteTrain(String[] parts) throws SQLException {
+        if (currentUser == null) {
+            return "ERROR|Authentication required";
+        }
+        if (!currentUser.canModifySchedules()) {
+            return "ERROR|Access denied: ADMIN role required";
+        }
+        if (parts.length < 2) {
+            return "ERROR|Usage: DELETE_TRAIN|trainCode";
+        }
+
+        String trainCode = parts[1].trim();
+        boolean deleted = railwayService.deleteTrain(currentUser, trainCode);
+        if (!deleted) {
+            return "ERROR|Could not delete train. Check train code";
+        }
+        return "OK|DELETE_TRAIN|Train '" + trainCode + "' deleted";
     }
 }
