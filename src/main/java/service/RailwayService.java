@@ -54,6 +54,10 @@ public class RailwayService {
         return new ArrayList<>(trains);
     }
 
+    public synchronized List<ConflictRecord> getConflicts() throws SQLException {
+        return conflictDAO.getAllConflicts();
+    }
+
     public synchronized boolean applyDelayToTrain(String trainCode, int fromStationId, int delayMinutes) throws SQLException {
         if (trainCode == null || delayMinutes <= 0) {
             return false;
