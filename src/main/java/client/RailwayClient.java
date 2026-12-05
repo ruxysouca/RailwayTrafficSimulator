@@ -89,6 +89,7 @@ public class RailwayClient {
                 System.out.println("7. [ADMIN] Update station tracks");
                 System.out.println("8. [ADMIN] Delete station");
                 System.out.println("9. [ADMIN] Add train");
+                System.out.println("10. [ADMIN] Delete train");
             }
             System.out.println("0. Exit");
             System.out.print("Option: ");
@@ -190,6 +191,13 @@ public class RailwayClient {
                     }
 
                     out.println("ADD_TRAIN|" + trainCode + "|" + stopsBuilder);
+                    System.out.println("Server: " + in.readLine());
+                }
+                case "10" -> {
+                    System.out.print("Train code to delete (e.g. IR1741): ");
+                    String trainCode = scanner.nextLine().trim();
+
+                    out.println("DELETE_TRAIN|" + trainCode);
                     System.out.println("Server: " + in.readLine());
                 }
                 case "0" -> {
