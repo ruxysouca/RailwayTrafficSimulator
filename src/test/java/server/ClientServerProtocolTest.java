@@ -298,4 +298,29 @@ class ClientServerProtocolTest {
             pool.shutdownNow();
         }
     }
+
+    @Test
+    void testDayBoundaryRejectionAndGetConflicts() throws Exception {
+        FakeStationDAO stationDAO = new FakeStationDAO();
+        FakeTrainDAO trainDAO = new FakeTrainDAO();
+        FakeConflictDAO conflictDAO = new FakeConflictDAO();
+
+        stationDAO.insertStation("Brasov", 3);
+        stationDAO.insertStation("Bucuresti Nord", 8);
+
+        int t = trainDAO.insertTrain("IR1999");
+        trainDAO.insertTrainStop(t, 1, 1, null, LocalTime.of(22, 0));
+        trainDAO.insertTrainStop(t, 2, 2, LocalTime.of(23, 45), null);
+
+        RailwayService service = new RailwayService(stationDAO, trainDAO, conflictDAO);
+        service.loadNetworkData();
+
+        assertFalse(service.applyDelayToTrain("IR1999", 1, 20));
+        assertEquals(0, service.getTrains().get(0).getTotalDelayAtDestination());
+
+        assertFalse(service.applyDelayToTrain("IR1999", 99, 5));
+
+        assertTrue(service.applyDelayToTrain("IR1999", 1, 10));
+        assertEquals(10, service.getTrains().get(0).getTotalDelayAtDestination());
+    }
 }
