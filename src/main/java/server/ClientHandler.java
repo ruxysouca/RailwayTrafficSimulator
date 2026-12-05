@@ -9,6 +9,10 @@ import model.ConflictRecord;
 
 import service.AuthService;
 import service.RailwayService;
+import service.ReportGenerator;
+
+import java.nio.file.Path;
+import java.nio.file.Paths;
 
 import java.util.List;
 import java.util.ArrayList;
@@ -30,12 +34,14 @@ public class ClientHandler implements Runnable {
     private final Socket clientSocket;
     private final AuthService authService;
     private final RailwayService railwayService;
+    private final ReportGenerator reportGenerator;
     private User currentUser;
 
     public ClientHandler(Socket clientSocket, AuthService authService, RailwayService railwayService) {
         this.clientSocket = clientSocket;
         this.authService = authService;
         this.railwayService = railwayService;
+        this.reportGenerator = new ReportGenerator();
         this.currentUser = null;
     }
 
@@ -84,6 +90,7 @@ public class ClientHandler implements Runnable {
                 case "DELETE_STATION" -> handleDeleteStation(parts);
                 case "ADD_TRAIN" -> handleAddTrain(parts);
                 case "DELETE_TRAIN" -> handleDeleteTrain(parts);
+                case "GENERATE_REPORT" -> handleGenerateReport(parts);
                 default -> "ERROR|Unsupported command: " + command;
             };
         } catch (SQLException e) {
@@ -401,5 +408,28 @@ public class ClientHandler implements Runnable {
             return "ERROR|Could not delete train. Check train code";
         }
         return "OK|DELETE_TRAIN|Train '" + trainCode + "' deleted";
+    }
+
+    private String handleGenerateReport(String[] parts) throws SQLException {
+        if (currentUser == null) {
+            return "ERROR|Authentication required";
+        }
+        String period = (parts.length >= 2 && !parts[1].isBlank()) ? parts[1].trim().toUpperCase() : "DAILY";
+        if (!period.equals("DAILY") && !period.equals("WEEKLY")) {
+            return "ERROR|Invalid report scope. Use DAILY or WEEKLY";
+        }
+
+        try {
+            Path reportPath = reportGenerator.generateMarkdownReport(
+                    period,
+                    railwayService.getStations(),
+                    railwayService.getTrains(),
+                    railwayService.getConflicts(),
+                    Paths.get("reports")
+            );
+            return "OK|GENERATE_REPORT|Saved to " + reportPath.toString().replace("\\", "/");
+        } catch (IOException e) {
+            return "ERROR|Failed to generate report: " + e.getMessage();
+        }
     }
 }
