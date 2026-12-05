@@ -86,7 +86,6 @@ public class TrainDAO {
                 trains.add(train);
             }
         }
-
         return trains;
     }
 
@@ -143,7 +142,16 @@ public class TrainDAO {
                 return s;
             }
         }
-
         return null;
+    }
+
+    public boolean deleteTrain(String trainCode) throws SQLException {
+        String sql = "DELETE FROM trains WHERE train_code = ?";
+
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            pstmt.setString(1, trainCode);
+            return pstmt.executeUpdate() > 0;
+        }
     }
 }
