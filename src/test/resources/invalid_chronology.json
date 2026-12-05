@@ -1,0 +1,15 @@
+{
+  "stations": [
+    { "name": "Brasov", "totalTracks": 3 },
+    { "name": "Predeal", "totalTracks": 2 }
+  ],
+  "trains": [
+    {
+      "trainCode": "IR888",
+      "stops": [
+        { "stationName": "Brasov", "plannedArrival": null, "plannedDeparture": "12:00" },
+        { "stationName": "Predeal", "plannedArrival": "11:30", "plannedDeparture": null }
+      ]
+    }
+  ]
+}

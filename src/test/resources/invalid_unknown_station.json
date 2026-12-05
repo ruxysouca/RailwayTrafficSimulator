@@ -1,0 +1,14 @@
+{
+  "stations": [
+    { "name": "Brasov", "totalTracks": 3 }
+  ],
+  "trains": [
+    {
+      "trainCode": "IR999",
+      "stops": [
+        { "stationName": "Brasov", "plannedArrival": null, "plannedDeparture": "10:00" },
+        { "stationName": "GaraInexistenta", "plannedArrival": "11:00", "plannedDeparture": null }
+      ]
+    }
+  ]
+}
