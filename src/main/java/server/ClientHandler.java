@@ -76,6 +76,7 @@ public class ClientHandler implements Runnable {
                 case "CHECK_CONFLICT" -> handleCheckConflict(parts);
                 case "RESOLVE_CONFLICT" -> handleResolveConflict(parts);
                 case "ADD_STATION" -> handleAddStation(parts);
+                case "UPDATE_STATION" -> handleUpdateStation(parts);
                 default -> "ERROR|Unsupported command: " + command;
             };
         } catch (SQLException e) {
@@ -258,6 +259,31 @@ public class ClientHandler implements Runnable {
             return "OK|ADD_STATION|Station '" + stationName + "' saved with " + totalTracks + " tracks";
         } catch (NumberFormatException e) {
             return "ERROR|Total tracks must be an integer";
+        }
+    }
+
+    private String handleUpdateStation(String[] parts) throws SQLException {
+        if (currentUser == null) {
+            return "ERROR|Authentication required";
+        }
+        if (!currentUser.canModifySchedules()) {
+            return "ERROR|Access denied: ADMIN role required";
+        }
+        if (parts.length < 3) {
+            return "ERROR|Usage: UPDATE_STATION|stationId|newTotalTracks";
+        }
+
+        try {
+            int stationId = Integer.parseInt(parts[1].trim());
+            int newTotalTracks = Integer.parseInt(parts[2].trim());
+
+            boolean updated = railwayService.updateStationTracks(currentUser, stationId, newTotalTracks);
+            if (!updated) {
+                return "ERROR|Could not update station. Check station ID and positive track count";
+            }
+            return "OK|UPDATE_STATION|Station #" + stationId + " updated to " + newTotalTracks + " tracks";
+        } catch (NumberFormatException e) {
+            return "ERROR|Station ID and track count must be integers";
         }
     }
 }
