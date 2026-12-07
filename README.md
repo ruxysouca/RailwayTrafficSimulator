@@ -3,10 +3,11 @@
 A client-server `java` application designed to simulate railway traffic, manage train schedules across stations, propagate delays dynamically, and detect track capacity conflicts.
 
 ## Project Goals
-- **Client-Server Architecture:** Multi-threaded TCP server communicating with console/GUI clients using JSON messages.
-- **Database Persistence:** Relational data storage using PostgreSQL (`stations`, `trains`, `train_stops`, `users`, and `conflicts`).
-- **Role-Based Access Control:** Separate privileges for `ADMIN` (schedule and infrastructure management) and `OPERATOR` (traffic monitoring and delay injection).
-- **Delay Propagation & Conflict Detection:** Automatic recalculation of downstream arrival/departure times and real-time verification of station track occupancy.
+- **Client-Server Architecture:** Multi-threaded TCP server communicating with console clients over sockets using a pipe-delimited text protocol (`COMMAND|param1|param2`).
+- **Database Persistence & Reinitialization:** Relational data storage using PostgreSQL (`stations`, `trains`, `train_stops`, `users`, and `conflicts`). On startup, `network_init.json` is imported atomically in a single transaction only if the database is empty; subsequent restarts preserve existing database state without duplicating records.
+- **Role-Based Access Control:** Separate privileges for `ADMIN` (station and train CRUD, schedule updates) and `OPERATOR` (traffic monitoring, delay injection, conflict resolution).
+- **Transactional Integrity:** Composite operations (JSON import, train creation/schedule updates, delay updates, and conflict resolution) execute inside JDBC transactions (`setAutoCommit(false)` / `commit()` / `rollback()`) with synchronized server state.
+- **Delay Propagation & Conflict Detection:** Automatic recalculation of downstream arrival/departure times within the `00:00–23:59` day boundary and real-time verification of station track occupancy.
 - **Automated Reporting:** Generation of structured `DAILY` and `WEEKLY` simulation reports in Markdown format (`reports/`), highlighting delays and critical track conflicts.
 
 ## Tech Stack
@@ -22,6 +23,6 @@ A client-server `java` application designed to simulate railway traffic, manage 
 3. Start one or more clients by running `client.RailwayClient` and log in using the default accounts (`admin` / `admin123` or `operator1` / `op123`).
 
 ## Running Tests
-Run the full JUnit 5 test suite (15 tests covering domain calculations, JSON validation, Markdown report generation, RBAC, and concurrent TCP client-server communication):
+Run the full JUnit 5 test suite (18 tests covering domain calculations, JSON validation, Markdown report generation, RBAC, rollback safety, and concurrent TCP client-server communication):
 ```bash
 mvn test
