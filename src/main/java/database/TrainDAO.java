@@ -61,6 +61,104 @@ public class TrainDAO {
         }
     }
 
+    public void insertTrainWithStops(String trainCode, List<TrainStop> stops) throws SQLException {
+        String sqlTrain = "INSERT INTO trains (train_code) VALUES (?) " +
+                "ON CONFLICT (train_code) DO UPDATE SET train_code = EXCLUDED.train_code " +
+                "RETURNING id";
+        String sqlStop = "INSERT INTO train_stops (train_id, station_id, stop_order, planned_arrival, " +
+                "planned_departure, accumulated_delay, actual_arrival, actual_departure) " +
+                "VALUES (?, ?, ?, ?, ?, 0, ?, ?)";
+
+        try (Connection conn = DatabaseConnection.getConnection()) {
+            conn.setAutoCommit(false);
+            try {
+                int trainId;
+                try (PreparedStatement pstmt = conn.prepareStatement(sqlTrain)) {
+                    pstmt.setString(1, trainCode);
+                    try (ResultSet rs = pstmt.executeQuery()) {
+                        if (!rs.next()) {
+                            throw new SQLException("Failed to insert train: " + trainCode);
+                        }
+                        trainId = rs.getInt("id");
+                    }
+                }
+
+                try (PreparedStatement pstmt = conn.prepareStatement(sqlStop)) {
+                    int stopOrder = 1;
+                    for (TrainStop stop : stops) {
+                        pstmt.setInt(1, trainId);
+                        pstmt.setInt(2, stop.getStation().getId());
+                        pstmt.setInt(3, stopOrder++);
+                        setNullableTime(pstmt, 4, stop.getPlannedArrival());
+                        setNullableTime(pstmt, 5, stop.getPlannedDeparture());
+                        setNullableTime(pstmt, 6, stop.getPlannedArrival());
+                        setNullableTime(pstmt, 7, stop.getPlannedDeparture());
+                        pstmt.executeUpdate();
+                    }
+                }
+
+                conn.commit();
+            } catch (SQLException e) {
+                conn.rollback();
+                throw e;
+            } finally {
+                conn.setAutoCommit(true);
+            }
+        }
+    }
+
+    public boolean updateTrainSchedule(String trainCode, List<TrainStop> stops) throws SQLException {
+        String sqlFind = "SELECT id FROM trains WHERE train_code = ?";
+        String sqlDeleteStops = "DELETE FROM train_stops WHERE train_id = ?";
+        String sqlInsertStop = "INSERT INTO train_stops (train_id, station_id, stop_order, planned_arrival, " +
+                "planned_departure, accumulated_delay, actual_arrival, actual_departure) " +
+                "VALUES (?, ?, ?, ?, ?, 0, ?, ?)";
+
+        try (Connection conn = DatabaseConnection.getConnection()) {
+            conn.setAutoCommit(false);
+            try {
+                int trainId;
+                try (PreparedStatement pstmt = conn.prepareStatement(sqlFind)) {
+                    pstmt.setString(1, trainCode);
+                    try (ResultSet rs = pstmt.executeQuery()) {
+                        if (!rs.next()) {
+                            conn.rollback();
+                            return false;
+                        }
+                        trainId = rs.getInt("id");
+                    }
+                }
+
+                try (PreparedStatement pstmt = conn.prepareStatement(sqlDeleteStops)) {
+                    pstmt.setInt(1, trainId);
+                    pstmt.executeUpdate();
+                }
+
+                try (PreparedStatement pstmt = conn.prepareStatement(sqlInsertStop)) {
+                    int stopOrder = 1;
+                    for (TrainStop stop : stops) {
+                        pstmt.setInt(1, trainId);
+                        pstmt.setInt(2, stop.getStation().getId());
+                        pstmt.setInt(3, stopOrder++);
+                        setNullableTime(pstmt, 4, stop.getPlannedArrival());
+                        setNullableTime(pstmt, 5, stop.getPlannedDeparture());
+                        setNullableTime(pstmt, 6, stop.getPlannedArrival());
+                        setNullableTime(pstmt, 7, stop.getPlannedDeparture());
+                        pstmt.executeUpdate();
+                    }
+                }
+
+                conn.commit();
+                return true;
+            } catch (SQLException e) {
+                conn.rollback();
+                throw e;
+            } finally {
+                conn.setAutoCommit(true);
+            }
+        }
+    }
+
     private void setNullableTime(PreparedStatement pstmt, int index, LocalTime time) throws SQLException {
         if (time == null) {
             pstmt.setNull(index, Types.TIME);
@@ -120,11 +218,25 @@ public class TrainDAO {
     }
 
     public void updateTrainStopDelays(Train train) throws SQLException {
+        try (Connection conn = DatabaseConnection.getConnection()) {
+            conn.setAutoCommit(false);
+            try {
+                updateTrainStopDelays(conn, train);
+                conn.commit();
+            } catch (SQLException e) {
+                conn.rollback();
+                throw e;
+            } finally {
+                conn.setAutoCommit(true);
+            }
+        }
+    }
+
+    public void updateTrainStopDelays(Connection conn, Train train) throws SQLException {
         String sql = "UPDATE train_stops SET accumulated_delay = ?, actual_arrival = ?, actual_departure = ? " +
                 "WHERE train_id = ? AND station_id = ?";
 
-        try (Connection conn = DatabaseConnection.getConnection();
-             PreparedStatement pstmt = conn.prepareStatement(sql)) {
+        try (PreparedStatement pstmt = conn.prepareStatement(sql)) {
             for (TrainStop stop : train.getStops()) {
                 pstmt.setInt(1, stop.getAccumulatedDelayMinutes());
                 setNullableTime(pstmt, 2, stop.getActualArrival());
