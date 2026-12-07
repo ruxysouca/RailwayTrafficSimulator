@@ -204,8 +204,8 @@ class ClientServerProtocolTest {
     @Test
     void testRoleBasedAccessControlForCrudOperations() throws Exception {
         RailwayService service = createSeededRailwayService();
-        User admin = new User(1, "admin", "admin123", UserRole.ADMIN);
-        User operator = new User(2, "op1", "op123", UserRole.OPERATOR);
+        User admin = new User(1, "admin", User.hashPassword("admin123"), UserRole.ADMIN);
+        User operator = new User(2, "op1", User.hashPassword("op123"), UserRole.OPERATOR);
 
         assertFalse(service.addStation(operator, "Sinaia", 2));
         assertFalse(service.updateStationTracks(operator, 2, 5));
@@ -221,8 +221,8 @@ class ClientServerProtocolTest {
     void testTcpSocketProtocolAndConcurrentClients() throws Exception {
         RailwayService railwayService = createSeededRailwayService();
         FakeUserDAO userDAO = new FakeUserDAO();
-        userDAO.insertUser("admin", "admin123", UserRole.ADMIN);
-        userDAO.insertUser("operator1", "op123", UserRole.OPERATOR);
+        userDAO.insertUser("admin", User.hashPassword("admin123"), UserRole.ADMIN);
+        userDAO.insertUser("operator1", User.hashPassword("op123"), UserRole.OPERATOR);
         AuthService authService = new AuthService(userDAO);
 
         try (ServerSocket serverSocket = new ServerSocket(0)) {
