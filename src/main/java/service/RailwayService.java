@@ -90,7 +90,12 @@ public class RailwayService {
                     }
                 }
 
-                trainDAO.updateTrainStopDelays(train);
+                try {
+                    trainDAO.updateTrainStopDelays(train);
+                } catch (SQLException e) {
+                    train.propagateDelay(fromStationId, -delayMinutes);
+                    throw e;
+                }
                 return true;
             }
         }
@@ -227,6 +232,13 @@ public class RailwayService {
     public synchronized boolean deleteStation(User user, int stationId) throws SQLException {
         if (user == null || !user.canModifySchedules()) {
             return false;
+        }
+        for (Train train : this.trains) {
+            for (TrainStop stop : train.getStops()) {
+                if (stop.getStation().getId() == stationId) {
+                    return false;
+                }
+            }
         }
         boolean deleted = stationDAO.deleteStation(stationId);
         if (deleted) {
