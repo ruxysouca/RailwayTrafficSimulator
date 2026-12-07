@@ -90,6 +90,22 @@ class ClientServerProtocolTest {
         }
 
         @Override
+        public boolean updateTrainSchedule(String trainCode, List<TrainStop> stops) {
+            Integer foundId = null;
+            for (Map.Entry<Integer, String> entry : trainCodes.entrySet()) {
+                if (entry.getValue().equalsIgnoreCase(trainCode)) {
+                    foundId = entry.getKey();
+                    break;
+                }
+            }
+            if (foundId == null) {
+                return false;
+            }
+            trainStops.put(foundId, new ArrayList<>(stops));
+            return true;
+        }
+
+        @Override
         public List<Train> getAllTrains(List<Station> stations) {
             List<Train> result = new ArrayList<>();
             for (Map.Entry<Integer, String> entry : trainCodes.entrySet()) {
@@ -215,6 +231,31 @@ class ClientServerProtocolTest {
         assertEquals(3, service.getStations().size());
         assertTrue(service.updateStationTracks(admin, 2, 3));
         assertFalse(service.hasTrackConflict(2, LocalTime.of(10, 40)));
+    }
+
+    @Test
+    void testTrainScheduleValidationAndUpdate() throws Exception {
+        RailwayService service = createSeededRailwayService();
+        User admin = new User(1, "admin", User.hashPassword("admin123"), UserRole.ADMIN);
+        Station brasov = service.getStations().get(0);
+        Station predeal = service.getStations().get(1);
+
+        List<TrainStop> invalidChronology = List.of(
+                new TrainStop(brasov, null, LocalTime.of(11, 0)),
+                new TrainStop(predeal, LocalTime.of(10, 30), null)
+        );
+        assertFalse(service.addTrainWithStops(admin, "IR999", invalidChronology));
+
+        List<TrainStop> validUpdatedStops = List.of(
+                new TrainStop(brasov, null, LocalTime.of(11, 0)),
+                new TrainStop(predeal, LocalTime.of(11, 35), null)
+        );
+        assertTrue(service.updateTrainSchedule(admin, "IR1632", validUpdatedStops));
+        Train updated = service.getTrains().stream()
+                .filter(t -> t.getTrainCode().equals("IR1632"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(LocalTime.of(11, 35), updated.getStops().get(1).getPlannedArrival());
     }
 
     @Test
