@@ -9,7 +9,9 @@ import model.ConflictRecord;
 import database.TrainDAO;
 import database.StationDAO;
 import database.ConflictDAO;
+import database.DatabaseConnection;
 
+import java.sql.Connection;
 import java.sql.SQLException;
 
 import java.time.LocalTime;
@@ -21,6 +23,7 @@ public class RailwayService {
     private final StationDAO stationDAO;
     private final TrainDAO trainDAO;
     private final ConflictDAO conflictDAO;
+    private final boolean transactionalPersistence;
 
     private List<Station> stations;
     private List<Train> trains;
@@ -29,6 +32,7 @@ public class RailwayService {
         this.stationDAO = new StationDAO();
         this.trainDAO = new TrainDAO();
         this.conflictDAO = new ConflictDAO();
+        this.transactionalPersistence = true;
         this.stations = new ArrayList<>();
         this.trains = new ArrayList<>();
     }
@@ -37,6 +41,7 @@ public class RailwayService {
         this.stationDAO = stationDAO;
         this.trainDAO = trainDAO;
         this.conflictDAO = conflictDAO;
+        this.transactionalPersistence = false;
         this.stations = new ArrayList<>();
         this.trains = new ArrayList<>();
     }
@@ -160,8 +165,36 @@ public class RailwayService {
         }
 
         targetTrain.propagateDelay(stationId, extraDelayMinutes);
-        trainDAO.updateTrainStopDelays(targetTrain);
+        for (TrainStop stop : targetTrain.getStops()) {
+            if (stop.exceedsDayBoundary()) {
+                targetTrain.propagateDelay(stationId, -extraDelayMinutes);
+                return null;
+            }
+        }
 
+        if (transactionalPersistence) {
+            try (Connection conn = DatabaseConnection.getConnection()) {
+                conn.setAutoCommit(false);
+                try {
+                    trainDAO.updateTrainStopDelays(conn, targetTrain);
+                    int conflictId = conflictDAO.insertConflict(
+                            conn, stationId, targetTrain.getId(), userId, conflictTime, extraDelayMinutes
+                    );
+                    conn.commit();
+                    return new ConflictRecord(
+                            conflictId, stationId, targetTrain.getId(), userId, conflictTime, extraDelayMinutes
+                    );
+                } catch (SQLException e) {
+                    conn.rollback();
+                    targetTrain.propagateDelay(stationId, -extraDelayMinutes);
+                    throw e;
+                } finally {
+                    conn.setAutoCommit(true);
+                }
+            }
+        }
+
+        trainDAO.updateTrainStopDelays(targetTrain);
         int conflictId = conflictDAO.insertConflict(
                 stationId, targetTrain.getId(), userId, conflictTime, extraDelayMinutes
         );
@@ -202,31 +235,82 @@ public class RailwayService {
         return deleted;
     }
 
-    public synchronized boolean addTrainWithStops(User user, String trainCode, List<TrainStop> stops) throws SQLException {
-        if (user == null || !user.canModifySchedules() || trainCode == null || trainCode.isBlank()) {
-            return false;
-        }
+    public boolean validateTrainStops(List<TrainStop> stops) {
         if (stops == null || stops.size() < 2) {
             return false;
         }
 
-        int trainId = trainDAO.insertTrain(trainCode.trim());
-        int stopOrder = 1;
-        for (TrainStop stop : stops) {
+        LocalTime previousTime = null;
+        for (int i = 0; i < stops.size(); i++) {
+            TrainStop stop = stops.get(i);
             if (stop == null || stop.getStation() == null) {
                 return false;
             }
-            trainDAO.insertTrainStop(
-                    trainId,
-                    stop.getStation().getId(),
-                    stopOrder++,
-                    stop.getPlannedArrival(),
-                    stop.getPlannedDeparture()
-            );
+
+            LocalTime arrival = stop.getPlannedArrival();
+            LocalTime departure = stop.getPlannedDeparture();
+
+            if (i == 0 && (arrival != null || departure == null)) {
+                return false;
+            }
+            if (i == stops.size() - 1 && (arrival == null || departure != null)) {
+                return false;
+            }
+            if (i > 0 && i < stops.size() - 1 && (arrival == null || departure == null || departure.isBefore(arrival))) {
+                return false;
+            }
+
+            LocalTime currentCompare = (arrival != null) ? arrival : departure;
+            if (previousTime != null && currentCompare.isBefore(previousTime)) {
+                return false;
+            }
+            previousTime = (departure != null) ? departure : arrival;
+        }
+
+        return true;
+    }
+
+    public synchronized boolean addTrainWithStops(User user, String trainCode, List<TrainStop> stops) throws SQLException {
+        if (user == null || !user.canModifySchedules() || trainCode == null || trainCode.isBlank()) {
+            return false;
+        }
+        if (!validateTrainStops(stops)) {
+            return false;
+        }
+
+        if (transactionalPersistence) {
+            trainDAO.insertTrainWithStops(trainCode.trim(), stops);
+        } else {
+            int trainId = trainDAO.insertTrain(trainCode.trim());
+            int stopOrder = 1;
+            for (TrainStop stop : stops) {
+                trainDAO.insertTrainStop(
+                        trainId,
+                        stop.getStation().getId(),
+                        stopOrder++,
+                        stop.getPlannedArrival(),
+                        stop.getPlannedDeparture()
+                );
+            }
         }
 
         loadNetworkData();
         return true;
+    }
+
+    public synchronized boolean updateTrainSchedule(User user, String trainCode, List<TrainStop> stops) throws SQLException {
+        if (user == null || !user.canModifySchedules() || trainCode == null || trainCode.isBlank()) {
+            return false;
+        }
+        if (!validateTrainStops(stops)) {
+            return false;
+        }
+
+        boolean updated = trainDAO.updateTrainSchedule(trainCode.trim(), stops);
+        if (updated) {
+            loadNetworkData();
+        }
+        return updated;
     }
 
     public synchronized boolean deleteTrain(User user, String trainCode) throws SQLException {
@@ -240,4 +324,3 @@ public class RailwayService {
         return deleted;
     }
 }
-
