@@ -1,5 +1,6 @@
 package database;
 
+import model.User;
 import model.Station;
 import model.UserRole;
 
@@ -50,7 +51,7 @@ public class JsonDataLoader {
                     throw new IllegalArgumentException("Invalid user entry in JSON: missing username or password");
                 }
                 UserRole role = UserRole.valueOf(roleStr);
-                userDAO.insertUser(username, password, role);
+                userDAO.insertUser(username, User.hashPassword(password), role);
             }
         }
 
