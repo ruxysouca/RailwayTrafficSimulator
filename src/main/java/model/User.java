@@ -29,11 +29,18 @@ public class User {
         return role;
     }
 
+    public static String hashPassword(String plainPassword) {
+        if (plainPassword == null) {
+            return null;
+        }
+        return Integer.toHexString(plainPassword.hashCode());
+    }
+
     public boolean verifyPassword(String plainPassword) {
         if (plainPassword == null || this.passwordHash == null)
             return false;
 
-        return this.passwordHash.equals(plainPassword);
+        return this.passwordHash.equals(hashPassword(plainPassword));
     }
 
     public boolean canModifySchedules() {
