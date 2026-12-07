@@ -19,6 +19,7 @@ import java.io.InputStreamReader;
 import java.io.PrintWriter;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.sql.SQLException;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -72,6 +73,7 @@ class ClientServerProtocolTest {
         private final Map<Integer, String> trainCodes = new HashMap<>();
         private final Map<Integer, List<TrainStop>> trainStops = new HashMap<>();
         private int nextId = 1;
+        boolean failOnUpdate = false;
 
         @Override
         public int insertTrain(String trainCode) {
@@ -127,7 +129,10 @@ class ClientServerProtocolTest {
         }
 
         @Override
-        public void updateTrainStopDelays(Train train) {
+        public void updateTrainStopDelays(Train train) throws SQLException {
+            if (failOnUpdate) {
+                throw new SQLException("Simulated database write failure");
+            }
             trainStops.put(train.getId(), new ArrayList<>(train.getStops()));
         }
 
@@ -227,8 +232,13 @@ class ClientServerProtocolTest {
         assertFalse(service.updateStationTracks(operator, 2, 5));
         assertFalse(service.deleteStation(operator, 2));
 
+        assertFalse(service.deleteStation(admin, 2));
+
         assertTrue(service.addStation(admin, "Sinaia", 2));
         assertEquals(3, service.getStations().size());
+        assertTrue(service.deleteStation(admin, 3));
+        assertEquals(2, service.getStations().size());
+
         assertTrue(service.updateStationTracks(admin, 2, 3));
         assertFalse(service.hasTrackConflict(2, LocalTime.of(10, 40)));
     }
@@ -256,6 +266,87 @@ class ClientServerProtocolTest {
                 .findFirst()
                 .orElseThrow();
         assertEquals(LocalTime.of(11, 35), updated.getStops().get(1).getPlannedArrival());
+    }
+
+    @Test
+    void testInMemoryRollbackOnDatabaseFailureAndConcurrentWrites() throws Exception {
+        FakeStationDAO stationDAO = new FakeStationDAO();
+        FakeTrainDAO trainDAO = new FakeTrainDAO();
+        FakeConflictDAO conflictDAO = new FakeConflictDAO();
+
+        stationDAO.insertStation("Brasov", 3);
+        stationDAO.insertStation("Predeal", 2);
+
+        int t1 = trainDAO.insertTrain("IR1632");
+        trainDAO.insertTrainStop(t1, 1, 1, null, LocalTime.of(10, 0));
+        trainDAO.insertTrainStop(t1, 2, 2, LocalTime.of(10, 30), null);
+
+        RailwayService railwayService = new RailwayService(stationDAO, trainDAO, conflictDAO);
+        railwayService.loadNetworkData();
+
+        trainDAO.failOnUpdate = true;
+        assertThrows(SQLException.class, () -> railwayService.applyDelayToTrain("IR1632", 1, 15));
+        assertEquals(0, railwayService.getTrains().get(0).getTotalDelayAtDestination());
+        trainDAO.failOnUpdate = false;
+
+        FakeUserDAO userDAO = new FakeUserDAO();
+        userDAO.insertUser("op1", User.hashPassword("op123"), UserRole.OPERATOR);
+        userDAO.insertUser("op2", User.hashPassword("op123"), UserRole.OPERATOR);
+        AuthService authService = new AuthService(userDAO);
+
+        try (ServerSocket serverSocket = new ServerSocket(0)) {
+            int port = serverSocket.getLocalPort();
+            ExecutorService pool = Executors.newCachedThreadPool();
+
+            Thread acceptThread = new Thread(() -> {
+                while (!serverSocket.isClosed()) {
+                    try {
+                        Socket client = serverSocket.accept();
+                        pool.submit(new ClientHandler(client, authService, railwayService));
+                    } catch (Exception ignored) {
+                    }
+                }
+            });
+            acceptThread.setDaemon(true);
+            acceptThread.start();
+
+            Callable<String> writer1 = () -> {
+                try (Socket s = new Socket("127.0.0.1", port);
+                     BufferedReader in = new BufferedReader(new InputStreamReader(s.getInputStream()));
+                     PrintWriter out = new PrintWriter(s.getOutputStream(), true)) {
+                    in.readLine();
+                    out.println("LOGIN|op1|op123");
+                    in.readLine();
+                    out.println("APPLY_DELAY|IR1632|1|10");
+                    String resp = in.readLine();
+                    out.println("EXIT");
+                    in.readLine();
+                    return resp;
+                }
+            };
+
+            Callable<String> writer2 = () -> {
+                try (Socket s = new Socket("127.0.0.1", port);
+                     BufferedReader in = new BufferedReader(new InputStreamReader(s.getInputStream()));
+                     PrintWriter out = new PrintWriter(s.getOutputStream(), true)) {
+                    in.readLine();
+                    out.println("LOGIN|op2|op123");
+                    in.readLine();
+                    out.println("APPLY_DELAY|IR1632|1|15");
+                    String resp = in.readLine();
+                    out.println("EXIT");
+                    in.readLine();
+                    return resp;
+                }
+            };
+
+            List<Future<String>> responses = pool.invokeAll(List.of(writer1, writer2));
+            assertTrue(responses.get(0).get().startsWith("OK|APPLY_DELAY|"));
+            assertTrue(responses.get(1).get().startsWith("OK|APPLY_DELAY|"));
+            assertEquals(25, railwayService.getTrains().get(0).getTotalDelayAtDestination());
+
+            pool.shutdownNow();
+        }
     }
 
     @Test
