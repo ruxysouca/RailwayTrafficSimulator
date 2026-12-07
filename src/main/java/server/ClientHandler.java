@@ -112,21 +112,27 @@ public class ClientHandler implements Runnable {
     }
 
     private String handleRegister(String[] parts) throws SQLException {
-        if (parts.length < 4) {
-            return "ERROR|Usage: REGISTER|username|password|ROLE";
+        if (parts.length < 3) {
+            return "ERROR|Usage: REGISTER|username|password";
         }
-        UserRole role;
-        try {
-            role = UserRole.valueOf(parts[3].trim().toUpperCase());
-        } catch (IllegalArgumentException e) {
-            return "ERROR|Invalid role. Use ADMIN or OPERATOR";
+        UserRole role = UserRole.OPERATOR;
+        if (parts.length >= 4 && !parts[3].isBlank()) {
+            try {
+                UserRole requestedRole = UserRole.valueOf(parts[3].trim().toUpperCase());
+                if (requestedRole == UserRole.ADMIN && (currentUser == null || !currentUser.canModifySchedules())) {
+                    return "ERROR|Access denied: only an authenticated ADMIN can create ADMIN accounts";
+                }
+                role = requestedRole;
+            } catch (IllegalArgumentException e) {
+                return "ERROR|Invalid role. Use ADMIN or OPERATOR";
+            }
         }
 
         boolean created = authService.registerUser(parts[1], parts[2], role);
         if (!created) {
             return "ERROR|Registration failed or username already exists";
         }
-        return "OK|REGISTER|User created successfully";
+        return "OK|REGISTER|User created with role " + role.name();
     }
 
     private String handleGetStations() {
