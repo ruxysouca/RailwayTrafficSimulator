@@ -28,11 +28,16 @@ public class StationDAO {
     }
 
     public List<Station> getAllStations() throws SQLException {
+        try (Connection conn = DatabaseConnection.getConnection()) {
+            return getAllStations(conn);
+        }
+    }
+
+    public List<Station> getAllStations(Connection conn) throws SQLException {
         List<Station> stations = new ArrayList<>();
         String sql = "SELECT id, name, total_tracks FROM stations ORDER BY id";
 
-        try (Connection conn = DatabaseConnection.getConnection();
-             PreparedStatement pstmt = conn.prepareStatement(sql);
+        try (PreparedStatement pstmt = conn.prepareStatement(sql);
              ResultSet rs = pstmt.executeQuery()) {
 
             while (rs.next()) {

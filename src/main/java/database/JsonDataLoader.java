@@ -119,7 +119,7 @@ public class JsonDataLoader {
             throw new IllegalArgumentException("JSON must contain a 'trains' array.");
         }
 
-        List<Station> allStations = stationDAO.getAllStations();
+        List<Station> allStations = (conn != null) ? stationDAO.getAllStations(conn) : stationDAO.getAllStations();
         Map<String, Integer> stationIdsByName = new HashMap<>();
         for (Station s : allStations) {
             stationIdsByName.put(s.getName().toLowerCase(), s.getId());
