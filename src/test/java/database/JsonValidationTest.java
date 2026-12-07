@@ -5,6 +5,8 @@ import model.UserRole;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -24,8 +26,18 @@ class JsonValidationTest {
         }
 
         @Override
+        public void insertStation(Connection conn, String name, int totalTracks) {
+            insertStation(name, totalTracks);
+        }
+
+        @Override
         public List<Station> getAllStations() {
             return new ArrayList<>(storedStations);
+        }
+
+        @Override
+        public List<Station> getAllStations(Connection conn) {
+            return getAllStations();
         }
     }
 
@@ -40,9 +52,20 @@ class JsonValidationTest {
         }
 
         @Override
+        public int insertTrain(Connection conn, String trainCode) {
+            return insertTrain(trainCode);
+        }
+
+        @Override
         public void insertTrainStop(int trainId, int stationId, int stopOrder,
                                     LocalTime plannedArrival, LocalTime plannedDeparture) {
             insertedStopsCount++;
+        }
+
+        @Override
+        public void insertTrainStop(Connection conn, int trainId, int stationId, int stopOrder,
+                                    LocalTime plannedArrival, LocalTime plannedDeparture) {
+            insertTrainStop(trainId, stationId, stopOrder, plannedArrival, plannedDeparture);
         }
     }
 
@@ -52,6 +75,11 @@ class JsonValidationTest {
         @Override
         public void insertUser(String username, String passwordHash, UserRole role) {
             insertedUsers.add(username + ":" + role.name());
+        }
+
+        @Override
+        public void insertUser(Connection conn, String username, String passwordHash, UserRole role) {
+            insertUser(username, passwordHash, role);
         }
     }
 
@@ -89,5 +117,35 @@ class JsonValidationTest {
                 () -> loader.loadFromResource("invalid_unknown_station.json"));
         assertThrows(IllegalArgumentException.class,
                 () -> loader.loadFromResource("invalid_chronology.json"));
+    }
+
+    @Test
+    void testTransactionalStationVisibilityWithoutCommittedOuterConnection() throws SQLException {
+        List<Station> uncommittedStations = new ArrayList<>();
+        StationDAO txAwareStationDAO = new StationDAO() {
+            @Override
+            public void insertStation(String name, int totalTracks) {
+                fail("Outer connection read/write must not be used during transaction");
+            }
+
+            @Override
+            public void insertStation(Connection conn, String name, int totalTracks) {
+                uncommittedStations.add(new Station(uncommittedStations.size() + 1, name, totalTracks));
+            }
+
+            @Override
+            public List<Station> getAllStations() {
+                return List.of();
+            }
+
+            @Override
+            public List<Station> getAllStations(Connection conn) {
+                return new ArrayList<>(uncommittedStations);
+            }
+        };
+
+        assertTrue(txAwareStationDAO.getAllStations().isEmpty());
+        txAwareStationDAO.insertStation(null, "Brasov", 3);
+        assertEquals(1, txAwareStationDAO.getAllStations(null).size());
     }
 }

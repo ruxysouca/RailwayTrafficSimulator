@@ -455,4 +455,61 @@ class ClientServerProtocolTest {
         assertTrue(service.applyDelayToTrain("IR1999", 1, 10));
         assertEquals(10, service.getTrains().get(0).getTotalDelayAtDestination());
     }
+
+    @Test
+    void testMalformedCommandsReturnErrorWithoutDroppingConnection() throws Exception {
+        RailwayService railwayService = createSeededRailwayService();
+        FakeUserDAO userDAO = new FakeUserDAO();
+        userDAO.insertUser("admin", User.hashPassword("admin123"), UserRole.ADMIN);
+        AuthService authService = new AuthService(userDAO);
+
+        try (ServerSocket serverSocket = new ServerSocket(0)) {
+            int port = serverSocket.getLocalPort();
+            ExecutorService pool = Executors.newCachedThreadPool();
+
+            Thread acceptThread = new Thread(() -> {
+                while (!serverSocket.isClosed()) {
+                    try {
+                        Socket client = serverSocket.accept();
+                        pool.submit(new ClientHandler(client, authService, railwayService));
+                    } catch (Exception ignored) {
+                    }
+                }
+            });
+            acceptThread.setDaemon(true);
+            acceptThread.start();
+
+            try (Socket s = new Socket("127.0.0.1", port);
+                 BufferedReader in = new BufferedReader(new InputStreamReader(s.getInputStream()));
+                 PrintWriter out = new PrintWriter(s.getOutputStream(), true)) {
+                assertTrue(in.readLine().startsWith("CONNECTED|"));
+
+                out.println("LOGIN|admin");
+                assertTrue(in.readLine().startsWith("ERROR|Usage:"));
+
+                out.println("LOGIN|admin|admin123");
+                assertTrue(in.readLine().startsWith("OK|LOGIN|"));
+
+                out.println("APPLY_DELAY|IR1632");
+                assertTrue(in.readLine().startsWith("ERROR|Usage:"));
+
+                out.println("ADD_STATION|Sinaia");
+                assertTrue(in.readLine().startsWith("ERROR|Usage:"));
+
+                out.println("ADD_TRAIN|IR900");
+                assertTrue(in.readLine().startsWith("ERROR|Usage:"));
+
+                out.println("UPDATE_TRAIN|IR1632|1,NONE,10:00");
+                assertTrue(in.readLine().startsWith("ERROR|"));
+
+                out.println("GET_STATIONS");
+                assertTrue(in.readLine().startsWith("OK|STATIONS|"));
+
+                out.println("EXIT");
+                assertTrue(in.readLine().startsWith("BYE|"));
+            }
+
+            pool.shutdownNow();
+        }
+    }
 }
