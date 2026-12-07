@@ -90,6 +90,7 @@ public class ClientHandler implements Runnable {
                 case "UPDATE_STATION" -> handleUpdateStation(parts);
                 case "DELETE_STATION" -> handleDeleteStation(parts);
                 case "ADD_TRAIN" -> handleAddTrain(parts);
+                case "UPDATE_TRAIN" -> handleUpdateTrain(parts);
                 case "DELETE_TRAIN" -> handleDeleteTrain(parts);
                 case "GENERATE_REPORT" -> handleGenerateReport(parts);
                 default -> "ERROR|Unsupported command: " + command;
@@ -347,6 +348,35 @@ public class ClientHandler implements Runnable {
         }
     }
 
+    private List<TrainStop> parseStopsPayload(String stopsPayload) {
+        String[] stopEntries = stopsPayload.trim().split(";");
+        if (stopEntries.length < 2) {
+            return null;
+        }
+
+        List<Station> availableStations = railwayService.getStations();
+        List<TrainStop> stops = new ArrayList<>();
+
+        for (String stopEntry : stopEntries) {
+            String[] stopFields = stopEntry.trim().split(",");
+            if (stopFields.length != 3) {
+                return null;
+            }
+
+            int stationId = Integer.parseInt(stopFields[0].trim());
+            Station station = findStationById(availableStations, stationId);
+            if (station == null) {
+                return null;
+            }
+
+            LocalTime plannedArrival = parseOptionalTime(stopFields[1].trim());
+            LocalTime plannedDeparture = parseOptionalTime(stopFields[2].trim());
+            stops.add(new TrainStop(station, plannedArrival, plannedDeparture));
+        }
+
+        return stops;
+    }
+
     private String handleAddTrain(String[] parts) throws SQLException {
         if (currentUser == null) {
             return "ERROR|Authentication required";
@@ -359,42 +389,56 @@ public class ClientHandler implements Runnable {
         }
 
         String trainCode = parts[1].trim();
-        String[] stopEntries = parts[2].trim().split(";");
-        if (stopEntries.length < 2) {
-            return "ERROR|A train route must have at least 2 stops";
-        }
-
-        List<Station> availableStations = railwayService.getStations();
-        List<TrainStop> stops = new ArrayList<>();
-
+        List<TrainStop> stops;
         try {
-            for (String stopEntry : stopEntries) {
-                String[] stopFields = stopEntry.trim().split(",");
-                if (stopFields.length != 3) {
-                    return "ERROR|Invalid stop format. Use stationId,arrHH:mm,depHH:mm (use NONE if empty)";
-                }
-
-                int stationId = Integer.parseInt(stopFields[0].trim());
-                Station station = findStationById(availableStations, stationId);
-                if (station == null) {
-                    return "ERROR|Station ID " + stationId + " not found";
-                }
-
-                LocalTime plannedArrival = parseOptionalTime(stopFields[1].trim());
-                LocalTime plannedDeparture = parseOptionalTime(stopFields[2].trim());
-                stops.add(new TrainStop(station, plannedArrival, plannedDeparture));
-            }
+            stops = parseStopsPayload(parts[2]);
         } catch (NumberFormatException e) {
             return "ERROR|Station ID must be an integer";
         } catch (DateTimeParseException e) {
             return "ERROR|Invalid time format in stops. Use HH:mm or NONE";
         }
 
+        if (stops == null) {
+            return "ERROR|Invalid stops format or unknown station ID";
+        }
+
         boolean added = railwayService.addTrainWithStops(currentUser, trainCode, stops);
         if (!added) {
-            return "ERROR|Could not add train. Check train code and stops";
+            return "ERROR|Could not add train. Check train code and chronological stop times";
         }
         return "OK|ADD_TRAIN|Train '" + trainCode + "' saved with " + stops.size() + " stops";
+    }
+
+    private String handleUpdateTrain(String[] parts) throws SQLException {
+        if (currentUser == null) {
+            return "ERROR|Authentication required";
+        }
+        if (!currentUser.canModifySchedules()) {
+            return "ERROR|Access denied: ADMIN role required";
+        }
+        if (parts.length < 3) {
+            return "ERROR|Usage: UPDATE_TRAIN|trainCode|stationId,arrHH:mm,depHH:mm;stationId,arrHH:mm,depHH:mm";
+        }
+
+        String trainCode = parts[1].trim();
+        List<TrainStop> stops;
+        try {
+            stops = parseStopsPayload(parts[2]);
+        } catch (NumberFormatException e) {
+            return "ERROR|Station ID must be an integer";
+        } catch (DateTimeParseException e) {
+            return "ERROR|Invalid time format in stops. Use HH:mm or NONE";
+        }
+
+        if (stops == null) {
+            return "ERROR|Invalid stops format or unknown station ID";
+        }
+
+        boolean updated = railwayService.updateTrainSchedule(currentUser, trainCode, stops);
+        if (!updated) {
+            return "ERROR|Could not update train schedule. Check train code and chronological stop times";
+        }
+        return "OK|UPDATE_TRAIN|Train '" + trainCode + "' schedule updated with " + stops.size() + " stops";
     }
 
     private Station findStationById(List<Station> stations, int stationId) {
