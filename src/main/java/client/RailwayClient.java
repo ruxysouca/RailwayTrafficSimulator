@@ -62,10 +62,8 @@ public class RailwayClient {
                     String user = scanner.nextLine().trim();
                     System.out.print("New password: ");
                     String pass = scanner.nextLine().trim();
-                    System.out.print("Role (ADMIN / OPERATOR): ");
-                    String role = scanner.nextLine().trim().toUpperCase();
 
-                    out.println("REGISTER|" + user + "|" + pass + "|" + role);
+                    out.println("REGISTER|" + user + "|" + pass);
                     System.out.println("Server: " + in.readLine());
                 }
                 case "0" -> {
@@ -74,6 +72,35 @@ public class RailwayClient {
                 default -> System.out.println("Invalid option");
             }
         }
+    }
+
+    private String readStopsInput(Scanner scanner) {
+        System.out.print("Number of stops (at least 2): ");
+        int stopCount;
+        try {
+            stopCount = Integer.parseInt(scanner.nextLine().trim());
+        } catch (NumberFormatException e) {
+            System.out.println("Invalid stop count");
+            return null;
+        }
+
+        StringBuilder stopsBuilder = new StringBuilder();
+        for (int stopIndex = 1; stopIndex <= stopCount; stopIndex++) {
+            System.out.println("--- Stop " + stopIndex + " ---");
+            System.out.print("Station ID: ");
+            String stationId = scanner.nextLine().trim();
+            System.out.print("Planned arrival (HH:mm or NONE): ");
+            String arrival = scanner.nextLine().trim();
+            System.out.print("Planned departure (HH:mm or NONE): ");
+            String departure = scanner.nextLine().trim();
+
+            if (stopIndex > 1) {
+                stopsBuilder.append(";");
+            }
+            stopsBuilder.append(stationId).append(",").append(arrival).append(",").append(departure);
+        }
+
+        return stopsBuilder.toString();
     }
 
     private void handleMainMenu(Scanner scanner, BufferedReader in, PrintWriter out) throws IOException {
@@ -89,10 +116,11 @@ public class RailwayClient {
                 System.out.println("7. [ADMIN] Update station tracks");
                 System.out.println("8. [ADMIN] Delete station");
                 System.out.println("9. [ADMIN] Add train");
-                System.out.println("10. [ADMIN] Delete train");
+                System.out.println("10. [ADMIN] Update train schedule");
+                System.out.println("11. [ADMIN] Delete train");
             }
-            System.out.println("11. Generate report (Markdown)");
-            System.out.println("12. View recorded conflicts");
+            System.out.println("12. Generate report (Markdown)");
+            System.out.println("13. View recorded conflicts");
             System.out.println("0. Exit");
             System.out.print("Option: ");
             String choice = scanner.nextLine().trim();
@@ -167,49 +195,40 @@ public class RailwayClient {
                 case "9" -> {
                     System.out.print("Train code (e.g. IR1741): ");
                     String trainCode = scanner.nextLine().trim();
-                    System.out.print("Number of stops (at least 2): ");
-                    int stopCount;
-                    try {
-                        stopCount = Integer.parseInt(scanner.nextLine().trim());
-                    } catch (NumberFormatException e) {
-                        System.out.println("Invalid stop count");
+                    String stopsPayload = readStopsInput(scanner);
+                    if (stopsPayload == null) {
                         continue;
                     }
 
-                    StringBuilder stopsBuilder = new StringBuilder();
-                    for (int stopIndex = 1; stopIndex <= stopCount; stopIndex++) {
-                        System.out.println("--- Stop " + stopIndex + " ---");
-                        System.out.print("Station ID: ");
-                        String stationId = scanner.nextLine().trim();
-                        System.out.print("Planned arrival (HH:mm or NONE): ");
-                        String arrival = scanner.nextLine().trim();
-                        System.out.print("Planned departure (HH:mm or NONE): ");
-                        String departure = scanner.nextLine().trim();
-
-                        if (stopIndex > 1) {
-                            stopsBuilder.append(";");
-                        }
-                        stopsBuilder.append(stationId).append(",").append(arrival).append(",").append(departure);
-                    }
-
-                    out.println("ADD_TRAIN|" + trainCode + "|" + stopsBuilder);
+                    out.println("ADD_TRAIN|" + trainCode + "|" + stopsPayload);
                     System.out.println("Server: " + in.readLine());
                 }
                 case "10" -> {
+                    System.out.print("Train code to update (e.g. IR1741): ");
+                    String trainCode = scanner.nextLine().trim();
+                    String stopsPayload = readStopsInput(scanner);
+                    if (stopsPayload == null) {
+                        continue;
+                    }
+
+                    out.println("UPDATE_TRAIN|" + trainCode + "|" + stopsPayload);
+                    System.out.println("Server: " + in.readLine());
+                }
+                case "11" -> {
                     System.out.print("Train code to delete (e.g. IR1741): ");
                     String trainCode = scanner.nextLine().trim();
 
                     out.println("DELETE_TRAIN|" + trainCode);
                     System.out.println("Server: " + in.readLine());
                 }
-                case "11" -> {
+                case "12" -> {
                     System.out.print("Report scope (DAILY / WEEKLY): ");
                     String period = scanner.nextLine().trim().toUpperCase();
 
                     out.println("GENERATE_REPORT|" + period);
                     System.out.println("Server: " + in.readLine());
                 }
-                case "12" -> {
+                case "13" -> {
                     out.println("GET_CONFLICTS");
                     System.out.println("Server: " + in.readLine());
                 }
