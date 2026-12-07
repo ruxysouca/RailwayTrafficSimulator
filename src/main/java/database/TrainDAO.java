@@ -18,12 +18,17 @@ import java.time.LocalTime;
 public class TrainDAO {
 
     public int insertTrain(String trainCode) throws SQLException {
+        try (Connection conn = DatabaseConnection.getConnection()) {
+            return insertTrain(conn, trainCode);
+        }
+    }
+
+    public int insertTrain(Connection conn, String trainCode) throws SQLException {
         String sql = "INSERT INTO trains (train_code) VALUES (?) " +
                 "ON CONFLICT (train_code) DO UPDATE SET train_code = EXCLUDED.train_code " +
                 "RETURNING id";
 
-        try (Connection conn = DatabaseConnection.getConnection();
-             PreparedStatement pstmt = conn.prepareStatement(sql)) {
+        try (PreparedStatement pstmt = conn.prepareStatement(sql)) {
             pstmt.setString(1, trainCode);
 
             try (ResultSet rs = pstmt.executeQuery()) {
@@ -37,6 +42,13 @@ public class TrainDAO {
 
     public void insertTrainStop(int trainId, int stationId, int stopOrder,
                                 LocalTime plannedArrival, LocalTime plannedDeparture) throws SQLException {
+        try (Connection conn = DatabaseConnection.getConnection()) {
+            insertTrainStop(conn, trainId, stationId, stopOrder, plannedArrival, plannedDeparture);
+        }
+    }
+
+    public void insertTrainStop(Connection conn, int trainId, int stationId, int stopOrder,
+                                LocalTime plannedArrival, LocalTime plannedDeparture) throws SQLException {
         String sql = "INSERT INTO train_stops (train_id, station_id, stop_order, planned_arrival, " +
                 "planned_departure, accumulated_delay, actual_arrival, actual_departure) " +
                 "VALUES (?, ?, ?, ?, ?, 0, ?, ?) " +
@@ -48,8 +60,7 @@ public class TrainDAO {
                 "actual_arrival = EXCLUDED.actual_arrival, " +
                 "actual_departure = EXCLUDED.actual_departure";
 
-        try (Connection conn = DatabaseConnection.getConnection();
-             PreparedStatement pstmt = conn.prepareStatement(sql)) {
+        try (PreparedStatement pstmt = conn.prepareStatement(sql)) {
             pstmt.setInt(1, trainId);
             pstmt.setInt(2, stationId);
             pstmt.setInt(3, stopOrder);
@@ -62,41 +73,21 @@ public class TrainDAO {
     }
 
     public void insertTrainWithStops(String trainCode, List<TrainStop> stops) throws SQLException {
-        String sqlTrain = "INSERT INTO trains (train_code) VALUES (?) " +
-                "ON CONFLICT (train_code) DO UPDATE SET train_code = EXCLUDED.train_code " +
-                "RETURNING id";
-        String sqlStop = "INSERT INTO train_stops (train_id, station_id, stop_order, planned_arrival, " +
-                "planned_departure, accumulated_delay, actual_arrival, actual_departure) " +
-                "VALUES (?, ?, ?, ?, ?, 0, ?, ?)";
-
         try (Connection conn = DatabaseConnection.getConnection()) {
             conn.setAutoCommit(false);
             try {
-                int trainId;
-                try (PreparedStatement pstmt = conn.prepareStatement(sqlTrain)) {
-                    pstmt.setString(1, trainCode);
-                    try (ResultSet rs = pstmt.executeQuery()) {
-                        if (!rs.next()) {
-                            throw new SQLException("Failed to insert train: " + trainCode);
-                        }
-                        trainId = rs.getInt("id");
-                    }
+                int trainId = insertTrain(conn, trainCode);
+                int stopOrder = 1;
+                for (TrainStop stop : stops) {
+                    insertTrainStop(
+                            conn,
+                            trainId,
+                            stop.getStation().getId(),
+                            stopOrder++,
+                            stop.getPlannedArrival(),
+                            stop.getPlannedDeparture()
+                    );
                 }
-
-                try (PreparedStatement pstmt = conn.prepareStatement(sqlStop)) {
-                    int stopOrder = 1;
-                    for (TrainStop stop : stops) {
-                        pstmt.setInt(1, trainId);
-                        pstmt.setInt(2, stop.getStation().getId());
-                        pstmt.setInt(3, stopOrder++);
-                        setNullableTime(pstmt, 4, stop.getPlannedArrival());
-                        setNullableTime(pstmt, 5, stop.getPlannedDeparture());
-                        setNullableTime(pstmt, 6, stop.getPlannedArrival());
-                        setNullableTime(pstmt, 7, stop.getPlannedDeparture());
-                        pstmt.executeUpdate();
-                    }
-                }
-
                 conn.commit();
             } catch (SQLException e) {
                 conn.rollback();
@@ -110,9 +101,6 @@ public class TrainDAO {
     public boolean updateTrainSchedule(String trainCode, List<TrainStop> stops) throws SQLException {
         String sqlFind = "SELECT id FROM trains WHERE train_code = ?";
         String sqlDeleteStops = "DELETE FROM train_stops WHERE train_id = ?";
-        String sqlInsertStop = "INSERT INTO train_stops (train_id, station_id, stop_order, planned_arrival, " +
-                "planned_departure, accumulated_delay, actual_arrival, actual_departure) " +
-                "VALUES (?, ?, ?, ?, ?, 0, ?, ?)";
 
         try (Connection conn = DatabaseConnection.getConnection()) {
             conn.setAutoCommit(false);
@@ -134,18 +122,16 @@ public class TrainDAO {
                     pstmt.executeUpdate();
                 }
 
-                try (PreparedStatement pstmt = conn.prepareStatement(sqlInsertStop)) {
-                    int stopOrder = 1;
-                    for (TrainStop stop : stops) {
-                        pstmt.setInt(1, trainId);
-                        pstmt.setInt(2, stop.getStation().getId());
-                        pstmt.setInt(3, stopOrder++);
-                        setNullableTime(pstmt, 4, stop.getPlannedArrival());
-                        setNullableTime(pstmt, 5, stop.getPlannedDeparture());
-                        setNullableTime(pstmt, 6, stop.getPlannedArrival());
-                        setNullableTime(pstmt, 7, stop.getPlannedDeparture());
-                        pstmt.executeUpdate();
-                    }
+                int stopOrder = 1;
+                for (TrainStop stop : stops) {
+                    insertTrainStop(
+                            conn,
+                            trainId,
+                            stop.getStation().getId(),
+                            stopOrder++,
+                            stop.getPlannedArrival(),
+                            stop.getPlannedDeparture()
+                    );
                 }
 
                 conn.commit();
