@@ -12,11 +12,15 @@ import java.util.List;
 public class StationDAO {
 
     public void insertStation(String name, int totalTracks) throws SQLException {
-        String sql = "INSERT INTO stations (name, total_tracks) VALUES (?, ?) " +
-                "ON CONFLICT (name) DO UPDATE SET total_tracks = EXCLUDED.total_tracks";
+        try (Connection conn = DatabaseConnection.getConnection()) {
+            insertStation(conn, name, totalTracks);
+        }
+    }
 
-        try (Connection conn = DatabaseConnection.getConnection();
-             PreparedStatement pstmt = conn.prepareStatement(sql)) {
+    public void insertStation(Connection conn, String name, int totalTracks) throws SQLException {
+        String sql = "INSERT INTO stations (name, total_tracks) VALUES (?, ?) ON CONFLICT (name) DO NOTHING";
+
+        try (PreparedStatement pstmt = conn.prepareStatement(sql)) {
             pstmt.setString(1, name);
             pstmt.setInt(2, totalTracks);
             pstmt.executeUpdate();
@@ -35,7 +39,6 @@ public class StationDAO {
                 int id = rs.getInt("id");
                 String name = rs.getString("name");
                 int totalTracks = rs.getInt("total_tracks");
-
                 stations.add(new Station(id, name, totalTracks));
             }
         }
@@ -43,9 +46,6 @@ public class StationDAO {
     }
 
     public boolean updateStationTracks(int stationId, int newTotalTracks) throws SQLException {
-        if (newTotalTracks <= 0) {
-            return false;
-        }
         String sql = "UPDATE stations SET total_tracks = ? WHERE id = ?";
 
         try (Connection conn = DatabaseConnection.getConnection();
