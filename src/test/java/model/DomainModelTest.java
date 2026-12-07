@@ -72,8 +72,8 @@ class DomainModelTest {
 
     @Test
     void testUserAuthenticationAndRolePermissions() {
-        User admin = new User(1, "admin", "secret123", UserRole.ADMIN);
-        User operator = new User(2, "op1", "pass123", UserRole.OPERATOR);
+        User admin = new User(1, "admin", User.hashPassword("secret123"), UserRole.ADMIN);
+        User operator = new User(2, "op1", User.hashPassword("pass123"), UserRole.OPERATOR);
 
         assertTrue(admin.verifyPassword("secret123"));
         assertFalse(admin.verifyPassword("wrong"));
