@@ -40,7 +40,7 @@ public class AuthService {
             return false;
         }
 
-        userDAO.insertUser(trimmedUsername, password, role);
+        userDAO.insertUser(trimmedUsername, User.hashPassword(password), role);
         return true;
     }
 }
