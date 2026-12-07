@@ -11,11 +11,17 @@ public class ConflictDAO {
 
     public int insertConflict(int stationId, int trainId, int userId,
                               LocalTime conflictTime, int extraDelayApplied) throws SQLException {
+        try (Connection conn = DatabaseConnection.getConnection()) {
+            return insertConflict(conn, stationId, trainId, userId, conflictTime, extraDelayApplied);
+        }
+    }
+
+    public int insertConflict(Connection conn, int stationId, int trainId, int userId,
+                              LocalTime conflictTime, int extraDelayApplied) throws SQLException {
         String sql = "INSERT INTO conflicts (station_id, train_id, user_id, conflict_time, extra_delay) " +
                 "VALUES (?, ?, ?, ?, ?) RETURNING id";
 
-        try (Connection conn = DatabaseConnection.getConnection();
-             PreparedStatement pstmt = conn.prepareStatement(sql)) {
+        try (PreparedStatement pstmt = conn.prepareStatement(sql)) {
             pstmt.setInt(1, stationId);
             pstmt.setInt(2, trainId);
             pstmt.setInt(3, userId);
@@ -65,7 +71,6 @@ public class ConflictDAO {
         }
 
         return conflicts;
-
     }
 
     public void deleteAllConflicts() throws SQLException {
